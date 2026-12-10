@@ -1,0 +1,849 @@
+// TFORDEC — lecture du dossier PPS et de la flight card Guru2, contrôles
+// Toutes les masses en lb, distances en m. Aucune valeur n'est devinée :
+// un champ introuvable vaut null et le contrôle correspondant le signale.
+
+const m1 = (re, t, g = 1) => { const m = re.exec(t); return m ? m[g] : null; };
+const num = v => (v === null || v === undefined ? null : Number(v));
+
+function fuelLine(label, t) {
+  const m = new RegExp(label + "[^:\\n]*:\\s+(\\d+:\\d\\d)?\\s*(\\d+)").exec(t);
+  return m ? Number(m[2]) : null;
+}
+function fuelTime(label, t) {
+  const m = new RegExp(label + "[^:\\n]*:\\s+(\\d+):(\\d\\d)\\s+\\d+").exec(t);
+  return m ? +m[1] * 60 + +m[2] : null;
+}
+function weight(label, t) {
+  const m = new RegExp("\\b" + label + "\\s*:\\s*(\\d+)\\s*<\\s*(\\d+)").exec(t);
+  return m ? { plan: Number(m[1]), max: Number(m[2]) } : null;
+}
+
+import { isNight, civilTwilight } from "./solar.js";
+
+export function parsePPS(pages) {
+  const t = pages.join("\n\f\n");
+  const d = {};
+  let m = /FROM\s+(\w{4})\/[^\n]*?\s+TO\s+(\w{4})\/[^\n]*?DOF\s+(\d{2})(\d{2})(\d{2})/.exec(t);
+  if (!m || !/OPERATIONAL FLIGHT PLAN/.test(t)) throw new Error("Ce PDF n'est pas un dossier PPS Jetfly (OFP introuvable).");
+  d.dep = m[1]; d.dest = m[2];
+  d.dof = { d: m[3], m: m[4], y: "20" + m[5] };
+  d.date = `${m[3]}/${m[4]}/20${m[5]}`;
+  d.callsign = m1(/Page\s+1\s+\w{4}-\w{4}\s+(\w+)/, t);
+  d.ppsId = m1(/for flight (\w+)-\w{4}-\w{4}/, t);
+  d.regOfp = m1(/\bREG\s+(\w+)/, t);
+  d.reg = m1(/REGISTRATION\s+([A-Z0-9]{1,2}-[A-Z0-9]+)/, t);
+  d.type = m1(/\bTYP\s+(\w+)/, t);
+  d.eobt = m1(/EOBT\s+(\d\d:\d\d)/, t);
+  d.dur = m1(/DUR\s+(\d+:\d\d)/, t);
+  d.alt1 = m1(/ALTERNATE 1\s+(\w{4})\//, t);
+  d.alt2 = m1(/ALTERNATE 2\s+(\w{4})\//, t);
+  d.crzFl = num(m1(/Init CRZ FL:\s*(\d+)/, t));
+  d.flightType = m1(/F ?L ?I ?G ?H ?T ?T ?Y ?P ?E\s*\n\s*([A-Za-z]+)/, t);
+  // Plan de vol ATC (champ 15 = route, champ 16 = dégagements)
+  m = /\(FPL-(\w+)-(\w+)\s*\n-[^\n]+\n-(\w{4})(\d{4})\s*\n-([\s\S]+?)\n-(\w{4})(\d{4})([^\n]*)\n-([\s\S]*?)\)/.exec(t);
+  if (m) {
+    d.fpl = { callsign: m[1], rulesType: m[2], adep: m[3], eobt: m[4], route: m[5].replace(/\s+/g, " ").trim(), ades: m[6], eet: m[7],
+      altns: m[8].trim().split(/\s+/).filter(Boolean), f18: m[9].replace(/\s+/g, " ").trim() };
+    d.fpl.levels = [...d.fpl.route.matchAll(/[NKM]\d{3,4}(F|A)(\d{3})/g)].map(x => x[1] === "F" ? Number(x[2]) : Number(x[2]) / 10);
+    d.fpl.talt = m1(/TALT\/(\w{4})/, d.fpl.f18);
+  } else d.fpl = null;
+  // Carburant
+  d.taxi = fuelLine("Taxi Fuel\\s", t);
+  d.trip = fuelLine("Trip " + d.dep + "-" + d.dest, t);
+  d.cont = fuelLine("Contingency", t);
+  d.altn1Fuel = fuelLine("Altern\\. 1", t);
+  d.altn2Fuel = fuelLine("Altern\\. 2", t);
+  d.finalRes = fuelLine("Final Reserve", t);
+  d.finalResMin = fuelTime("Final Reserve", t);
+  d.add = fuelLine("Add\\. Fuel", t);
+  d.extra = fuelLine("Extra Fuel", t);
+  d.minReq = fuelLine("Min\\. Required", t);
+  d.planRamp = fuelLine("Plan Ramp", t);
+  d.blockFuel = num(m1(/Block fuel:\s*(\d+)/, t));
+  d.miniFuel = num(m1(/Mini fuel:\s*(\d+)/, t));
+  // Masses
+  d.tow = num(m1(/Plan TOW:\s*(\d+)/, t));
+  d.ldw = num(m1(/Plan LDW:\s*(\d+)/, t));
+  d.w = { ZFW: weight("ZFW", t), RW: weight("RW", t), TOW: weight("TOW", t), LDW: weight("LDW", t) };
+  // Passagers
+  m = /Distribution\(M\/F\/C\/I\):\s*\n?\s*(\d+)\/\s*(\d+)\/\s*(\d+)\/\s*(\d+)/.exec(t);
+  d.pax = m ? { m: +m[1], f: +m[2], c: +m[3], i: +m[4] } : null;
+  d.paxTotal = num(m1(/PAX\/averg WT:\s*(\d+)/, t));
+  d.paxLoad = num(m1(/PAX load\s*:\s*(\d+)/, t));
+  d.cargoLoad = num(m1(/CARGO load\s*:\s*(\d+)/, t));
+  // Messages importants de l'OFP (colonne de droite de la page 1)
+  const p1 = (pages.find(pg => /OPERATIONAL FLIGHT PLAN/.test(pg)) || "").split("\n");
+  d.importantMsgs = [];
+  for (const line of p1.slice(0, 12)) {
+    const mm = /(?:ARR\s+_+|DUR\s+\d+:\d\d|Burn\s+_+lb|Bloc\s+_+:_+)\s{2,}(.+)$/.exec(line);
+    if (mm && mm[1].trim() && !/^_+$/.test(mm[1].trim()) && !/CREW NOTES/.test(mm[1])) d.importantMsgs.push(mm[1].trim());
+  }
+  d.reqDivIcao = m1(/Required to div (\w{4})/, t);
+  // carburant de dégagement retenu : celui du terrain de « Required to div » (sinon le plus élevé)
+  d.altFuelUsed = d.reqDivIcao && d.reqDivIcao === d.alt2 ? d.altn2Fuel : d.reqDivIcao && d.reqDivIcao === d.alt1 ? d.altn1Fuel
+    : Math.max(...[d.altn1Fuel, d.altn2Fuel].filter(Number.isFinite));
+  if (!Number.isFinite(d.altFuelUsed)) d.altFuelUsed = null;
+  d.firstPoint = d.fpl ? firstRoutePoint(d.fpl.route) : null;
+  d.refuelEuLb = num(m1(/ReFuelEU\s*=\s*(\d+)\s*lb/, t));
+  d.handlers = {};
+  for (const h of (d.fpl?.f18 || "").matchAll(/HANDLED BY ([A-Z0-9][A-Z0-9 &.-]*?) ([A-Z]{4})\b/g)) d.handlers[h[2]] = h[1].trim();
+  // Catégories de terrain (PIC check-list)
+  d.cat = {};
+  for (const [k, re] of [["dep", /Departure\s+(\w{4})\s+CAT\s+([ABC])/], ["dest", /Arrival\s+(\w{4})\s+CAT\s+([ABC])/],
+    ["alt1", /Alt 1\s+(\w{4})\s+CAT\s+([ABC])/], ["alt2", /Alt 2\s+(\w{4})\s+CAT\s+([ABC])/]]) {
+    m = re.exec(t); if (m) d.cat[k] = { icao: m[1], cat: m[2] };
+  }
+  // SET-IMC
+  const si = /SPA\.SET-IMC Risk Analysis\s+(\w{4})\s+\S+\s+(\w{4})\s+\(([^)]*)\)\s+in\s+(\w+)\s+as\s+(\w+)/.exec(t);
+  d.setImc = si ? { dep: si[1], dest: si[2], date: si[3], reg: si[4], callsign: si[5],
+    level: num(m1(/SPA\.SET-IMC[\s\S]*?Route\s*\n\s*[NKM]\d{3,4}F(\d{3})/, t)),
+    diversions: (m1(/Enroute Diversions\s*\n\s*([A-Z0-9 ]+)/, t) || "").trim().split(/\s+/).filter(Boolean) } : null;
+  d.setopsFl = num(m1(/Single Engine OPS[\s\S]{0,300}?FL\s*(\d+)/, t));
+  return d;
+}
+
+// Premier point de la route FPL (on saute vitesse/niveau, DCT, SID, voies aériennes)
+export function firstRoutePoint(route) {
+  for (const tok of (route || "").split(" ")) {
+    const w = tok.split("/")[0];
+    if (!w || /^[NKM]\d{3,4}[FAS]\d{3,4}$/.test(tok) || /^(DCT|IFR|VFR|SID)$/.test(w)) continue;
+    if (/^[A-Z]{2,5}\d[A-Z]$/.test(w)) continue;            // désignation de SID (ex. OST8C)
+    if (/^[A-Z]{1,2}\d{1,4}$/.test(w)) continue;             // voie aérienne (ex. L615)
+    return w;
+  }
+  return null;
+}
+
+// g = flight card Guru2 de ce vol (ou null). Guru recalcule avec le carburant réel :
+// FOB = ATOM + taxi − ZFW ; carburant à l'atterrissage = LM (destination) − ZFW.
+export function computePPS(d, g = null) {
+  const c = {};
+  const zfw = d.w?.ZFW?.plan ?? null;
+  const atom = g?.pages?.takeoff?.atom ?? null, lm = g?.pages?.landing?.lm ?? null;
+  if (g && [atom, zfw, d.taxi].every(Number.isFinite)) { c.fob = atom + d.taxi - zfw; c.fobSrc = "Guru2"; }
+  else { c.fob = d.blockFuel; c.fobSrc = "OFP"; }
+  const ok = [d.blockFuel, d.taxi, d.trip, d.altFuelUsed, d.finalRes].every(v => Number.isFinite(v));
+  if (ok) {
+    c.fuelAtLdg = g && [lm, zfw].every(Number.isFinite) ? lm - zfw : d.blockFuel - d.taxi - d.trip;
+    c.reqDivert = d.altFuelUsed + d.finalRes;           // convention retenue : ALT (terrain de « Required to div ») + FR
+    c.reqDivIcao = d.reqDivIcao || (d.altFuelUsed === d.altn2Fuel ? d.alt2 : d.alt1);
+    c.extraHoldFuel = c.fuelAtLdg - c.reqDivert;
+    c.extraHoldMin = c.extraHoldFuel > 0 ? Math.floor(c.extraHoldFuel * 60 / 400) : 0; // arrondi inférieur
+  }
+  return c;
+}
+
+export function parseGuru(raws) {
+  const g = { pages: {} };
+  const first = raws[0] || "";
+  if (!/Guru2/.test(raws.join("\n"))) throw new Error("Ce PDF n'est pas une flight card Guru2.");
+  g.flightId = m1(/^(\w+)/, first);
+  g.tail = m1(/\nTail\n([A-Z0-9-]+)/, first);
+  g.acType = m1(/\nAircraft Type\n([^\n]+)/, first);
+  g.dep = m1(/\nDeparture\n(\w{4})/, first);
+  g.dest = m1(/\nDestination\n(\w{4})/, first);
+  for (const r of raws) {
+    const airport = m1(/\n([A-Z0-9]{4}) \/ [A-Z0-9]{3}\n/, r);
+    const icing = m1(/Icing conditions\n(YES|NO)/, r);
+    if (/\nTakeoff\n/.test(r)) {
+      g.pages.takeoff = { airport, icing, rwy: m1(/\nTakeoff\n(\w+)/, r), flaps: num(m1(/\nFlaps\n(\d+)/, r)),
+        vr: num(m1(/\nVR\n(\d+)/, r)), tora: num(m1(/\nTORA\n(\d+) m/, r)), torque: m1(/\nTorque\n([\d.]+) psi/, r), todr: num(m1(/\nTODR\n(\d+) m/, r)),
+        atom: num(m1(/\nATOM\n(\d+) lb/, r)), wind: m1(/Wind\s*\n?\s*([0-9VRB]{3}\/\d+)\s*kt/, r), oat: num(m1(/OAT\s*\n?\s*(-?\d+) ?°C/, r)), qnh: num(m1(/QNH\s*\n?\s*(\d{3,4}) ?hPa/, r)), elev: num(m1(/AD elev\s*\n?\s*(-?\d+) ft/i, r)) };
+    }
+    // une page peut contenir plusieurs blocs (ex. 2 « Dispatch Alternate ») : on découpe par titre
+    for (const [k, title] of [["landing", "Dispatch Landing"], ["alternate", "Dispatch Alternate"], ["reland", "Reland"]]) {
+      const parts = r.split(new RegExp("\\n(?=" + title + "\\n)")).slice(1);
+      for (const b of parts) {
+        const pg = { airport: m1(/\n([A-Z0-9]{4}) \/ [A-Z0-9]{3}\n/, b), icing: m1(/Icing conditions\n(YES|NO)/, b), rwy: m1(new RegExp(title + "\\n(\\w+)"), b), flaps: num(m1(/\nLand Flaps\n(\d+)/, b)),
+          vapp: num(m1(/\nVapp\n(\d+)/, b)), lda: num(m1(/\nLDA\n(\d+) m/, b)), ldr: num(m1(/\nLDR\n(\d+) m/, b)), lm: num(m1(/\n(?:LM|ALM)\n(\d+) lb/, b)),
+          wind: m1(/\nWind\n?\s*([0-9VRB]{3}\/\d+) ?kt/, b) || m1(/Wind ([0-9VRB]{3}\/\d+) kt/, b),
+          oat: num(m1(/OAT\s*\n?\s*(-?\d+) ?°C/, b)), qnh: num(m1(/QNH\s*\n?\s*(\d{3,4}) ?hPa/, b)), elev: num(m1(/AD elev\s*\n?\s*(-?\d+) ft/i, b)), rwyCond: m1(/\nRunway\n?\s*([A-Z0-9 -]+?)\n/, b) };
+        if (k === "alternate") (g.pages.alternates ||= []).push(pg); else if (!g.pages[k]) g.pages[k] = pg;
+      }
+    }
+  }
+  g.pages.alternate = g.pages.alternates?.[0] || null;
+  return g;
+}
+
+// Vent : composantes pour une piste (cap vrai OurAirports si la désignation existe, sinon désignation × 10)
+const CROSS_LIMIT = { 0: 30, 15: 25, 30: 20, 40: 15 };          // OM-B 1.11 (vent moyen établi)
+export function rwyHeading(AIRPORTS, icao, rwy) {
+  const ap = AIRPORTS?.[icao];
+  for (const r of ap?.r || []) {
+    if (r[6] === null || r[6] === undefined) continue;
+    if (r[0] === rwy) return { hdg: r[6], src: "cap vrai OurAirports" };
+    if (r[1] === rwy) return { hdg: (r[6] + 180) % 360, src: "cap vrai OurAirports" };
+  }
+  const n = parseInt(rwy, 10);
+  return Number.isFinite(n) ? { hdg: (n * 10) % 360, src: "désignation de piste" } : null;
+}
+export function windComp(wind, hdg) {
+  const m = /^(\d{3}|VRB)\/(\d+)$/.exec(wind || ""); if (!m || hdg === null) return null;
+  const spd = +m[2];
+  if (m[1] === "VRB") return { vrb: true, spd, head: null, cross: null, side: null };
+  const a = ((+m[1] - hdg + 540) % 360 - 180) * Math.PI / 180;
+  return { vrb: false, spd, head: Math.round(spd * Math.cos(a) * 10) / 10, cross: Math.round(Math.abs(spd * Math.sin(a)) * 10) / 10, side: Math.sin(a) > 0 ? "droite" : Math.sin(a) < 0 ? "gauche" : "axe" };
+}
+export function distNm(a, b) {
+  const R = 3440.065, r = x => x * Math.PI / 180;
+  const dl = r(b.lat - a.lat), dn = r(b.lon - a.lon);
+  const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dn / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+// Analyse SET-IMC : celle du dossier, sinon la saisie manuelle de la pilote
+export function setImcOf(d, opts = {}) {
+  if (d.setImc) return d.setImc;
+  const m = opts.setImcManual;
+  return m && m.fl ? { manual: true, level: m.fl, diversions: m.div || [] } : null;
+}
+
+// Contrôles : status = "ok" | "alerte" | "manuel" ; chaque ligne dit ce qui a été comparé
+export function runChecks(d, c, g, opts = {}) {
+  const L = [];
+  const add = (group, label, status, detail) => L.push({ group, label, status, detail });
+  const eq = (a, b) => a !== null && b !== null && a === b;
+  const G1 = "Cohérence du dossier";
+  const fuelSum = [d.taxi, d.trip, d.cont, d.altFuelUsed, d.finalRes, d.add, d.extra];
+  if (fuelSum.every(Number.isFinite)) {
+    const s = fuelSum.reduce((a, b) => a + b, 0);
+    add(G1, "Somme des postes carburant = Min. Required", s === d.minReq ? "ok" : "alerte",
+      `${s} lb / ${d.minReq} lb (dégagement compté : ${d.reqDivIcao || "le plus élevé"} ${d.altFuelUsed} lb${d.alt2 ? ", un seul dégagement est compté quand il y en a deux" : ""})`);
+  } else add(G1, "Somme des postes carburant", "alerte", "Un poste carburant n'a pas été lu");
+  add(G1, "Plan Ramp = Block fuel", eq(d.planRamp, d.blockFuel) ? "ok" : "alerte", `${d.planRamp} / ${d.blockFuel} lb`);
+  add(G1, "Block fuel ≥ Min. Required", d.blockFuel >= d.minReq ? "ok" : "alerte", `${d.blockFuel} / ${d.minReq} lb`);
+  if (c.fobSrc === "Guru2") add(G1, "FOB recalculé par Guru2 ≥ Min. Required", c.fob >= d.minReq ? "ok" : "alerte",
+    `${c.fob} lb (ATOM ${g.pages.takeoff.atom} + taxi ${d.taxi} − ZFW ${d.w.ZFW.plan}) / mini ${d.minReq} lb ; OFP : ${d.blockFuel} lb`);
+  add(G1, "TOW = RW − taxi", eq(d.tow, d.w.RW?.plan - d.taxi) ? "ok" : "alerte", `${d.tow} / ${d.w.RW?.plan} − ${d.taxi}`);
+  add(G1, "LW = TOW − trip", eq(d.ldw, d.tow - d.trip) ? "ok" : "alerte", `${d.ldw} / ${d.tow} − ${d.trip}`);
+  if (d.pax) add(G1, "PAX = M + F + C + I", eq(d.paxTotal, d.pax.m + d.pax.f + d.pax.c + d.pax.i) ? "ok" : "alerte",
+    `${d.paxTotal} / ${d.pax.m}+${d.pax.f}+${d.pax.c}+${d.pax.i}`);
+  add(G1, "Immatriculation OFP = General Declaration", d.reg && d.reg.replace("-", "") === d.regOfp ? "ok" : (d.reg ? "alerte" : "manuel"),
+    d.reg ? `${d.regOfp} / ${d.reg}` : "General Declaration absente du dossier");
+  if (d.fpl) {
+    add(G1, "Plan de vol ATC = OFP (indicatif, départ, destination)",
+      d.fpl.callsign === d.callsign && d.fpl.adep === d.dep && d.fpl.ades === d.dest ? "ok" : "alerte",
+      `${d.fpl.callsign} ${d.fpl.adep}→${d.fpl.ades} / ${d.callsign} ${d.dep}→${d.dest}`);
+    add(G1, "Dégagement 1 OFP déposé dans le plan de vol", d.fpl.altns.includes(d.alt1) ? "ok" : "alerte",
+      `OFP ${d.alt1 || "—"} / FPL ${d.fpl.altns.join(" ") || "—"}`);
+  } else add(G1, "Plan de vol ATC", "manuel", "Plan de vol ATC introuvable dans le dossier");
+
+  const G2 = "Masses";
+  for (const [k, lab] of [["TOW", "Masse au décollage ≤ max"], ["LDW", "Masse à l'atterrissage ≤ max"], ["ZFW", "Masse sans carburant ≤ max"], ["RW", "Masse au roulage ≤ max"]]) {
+    const w = d.w[k];
+    add(G2, lab, w ? (w.plan <= w.max ? "ok" : "alerte") : "alerte", w ? `${w.plan} lb / max ${w.max} lb (marge ${w.max - w.plan} lb)` : "Non lu dans l'OFP");
+  }
+
+  const G3 = "SET-IMC";
+  const si = setImcOf(d, opts);
+  add(G3, "Analyse SET-IMC présente dans le dossier", si ? (si.manual ? "manuel" : "ok") : "manuel",
+    si ? (si.manual ? `Saisie manuelle (page non lisible en texte) : FL${String(si.level).padStart(3, "0")}, ${si.diversions.join(" ") || "aucun terrain saisi"}` : `${si.dep}→${si.dest}, ${si.date}`)
+      : "Page « EASA SPA.SET-IMC Risk Analysis » non lisible en texte (souvent une page dessinée en fin de dossier) : la vérifier et saisir FL et terrains dans la note sheet");
+  if (si && !si.manual) {
+    add(G3, "Analyse SET-IMC faite pour ce vol", d.setImc.dep === d.dep && d.setImc.dest === d.dest && d.setImc.reg === d.regOfp && d.setImc.callsign === d.callsign ? "ok" : "alerte",
+      `${d.setImc.reg} ${d.setImc.callsign} ${d.setImc.dep}→${d.setImc.dest} / ${d.regOfp} ${d.callsign} ${d.dep}→${d.dest}`);
+    add(G3, "Terrains de déroutement listés", d.setImc.diversions.length ? "ok" : "alerte", d.setImc.diversions.join(" ") || "Aucun");
+  }
+  const lvl = d.setopsFl ?? si?.level ?? null;
+  const fplMax = d.fpl?.levels?.length ? Math.max(...d.fpl.levels) : null;
+  if (lvl !== null && d.crzFl !== null) {
+    add(G3, "FL de croisière ≥ FL de l'analyse SET-IMC", d.crzFl >= lvl ? "ok" : "alerte", `CRZ FL${String(d.crzFl).padStart(3, "0")} / SET-IMC FL${String(lvl).padStart(3, "0")}`);
+  } else add(G3, "FL de croisière vs SET-IMC", "manuel", "Niveau SET-IMC non lu : à vérifier sur l'analyse SET-IMC");
+  if (fplMax !== null && d.crzFl !== null) add(G3, "FL du plan de vol = FL de croisière OFP", fplMax === d.crzFl ? "ok" : "alerte", `FPL max FL${String(fplMax).padStart(3, "0")} / OFP FL${String(d.crzFl).padStart(3, "0")}`);
+  if (si?.level != null && d.setopsFl != null) add(G3, "Même FL sur la carte et dans l'analyse SET-IMC", si.level === d.setopsFl ? "ok" : "alerte", `carte FL${d.setopsFl} / analyse FL${si.level}`);
+
+  // SET-IMC : niveau par défaut FL190 (OM-A 8.1.13.4) et durée de risque (8.1.13.4 : 15 min)
+  if (si?.level != null && d.crzFl != null && d.crzFl >= 190) {
+    if (si.level <= 190) add(G3, "Niveau de l'analyse SET-IMC (FL190 par défaut si croisière ≥ FL190)", "ok", `Analyse FL${si.level}, croisière FL${d.crzFl} (OM-A 8.1.13.4)`);
+    else { const ment = d.importantMsgs.some(s => /SET|IMC|FL\s?\d{3}|LEVEL/i.test(s));
+      add(G3, "Analyse SET-IMC au-dessus de FL190 : mention dans les messages importants de l'OFP", ment ? "manuel" : "alerte",
+        `Analyse FL${si.level}. Messages importants : ${d.importantMsgs.join(" | ") || "aucun"} (OM-A 8.1.13.4 : un niveau plus haut que FL190 doit y être indiqué)`); }
+  }
+  if (opts.x?.riskMin != null) add(G3, "Durée totale de risque ≤ 15 min", opts.x.riskMin <= 15 ? "ok" : "manuel",
+    `Total Risk Time ${opts.x.riskTxt}${opts.x.riskMin > 15 ? " : au-delà de 15 min, l'évaluation du risque cumulé de l'analyse doit le couvrir (OM-A 8.1.13.4)" : ""}`);
+
+  // Carburant : règles OM-A 8.1.7.2
+  const GF = "Carburant (OM-A 8.1.7)";
+  if (d.taxi !== null) add(GF, "Taxi = 50 lb (PC-12)", d.taxi === 50 ? "ok" : "manuel", `${d.taxi} lb${d.taxi > 50 ? " : supérieur au standard, vérifier la raison" : ""}`);
+  if ([d.cont, d.trip, d.finalRes].every(Number.isFinite)) {
+    const c5 = Math.ceil(d.trip * 0.05), h5 = Math.ceil(d.finalRes / 6), need = Math.max(c5, h5);
+    add(GF, "Contingency ≥ le plus grand de 5 % du trip et 5 min d'attente", d.cont >= need ? "ok" : "alerte",
+      `${d.cont} lb / requis ${need} lb (5 % trip = ${c5} lb ; 5 min d'attente = réserve finale ÷ 6 = ${h5} lb)`);
+  }
+  if (d.finalResMin !== null) add(GF, "Réserve finale = 30 min", d.finalResMin === 30 ? "ok" : "alerte", `${Math.floor(d.finalResMin / 60)}:${String(d.finalResMin % 60).padStart(2, "0")} pour ${d.finalRes} lb`);
+
+  // Masses passagers et bagages (OM-A 8.1.8.3 : masses PPS 199 / 159 / 77 lb, bagage 33 lb)
+  const GM = "Masses";
+  if (d.pax && Number.isFinite(d.paxLoad)) {
+    const seated = d.pax.m + d.pax.f + d.pax.c;
+    if (!seated) add(GM, "Masses standard PPS (passagers et bagages)", "ok", "Aucun passager");
+    else {
+      const std = 199 * d.pax.m + 159 * d.pax.f + 77 * d.pax.c;
+      add(GM, "Passagers aux masses standard PPS (199 / 159 / 77 lb)", d.paxLoad === std ? "ok" : "manuel",
+        d.paxLoad === std ? `PAX load ${d.paxLoad} lb = masses standard` : `PAX load ${d.paxLoad} lb / standard ${std} lb (écart ${d.paxLoad - std} lb) : masses réelles ou déclarées`);
+      if (Number.isFinite(d.cargoLoad)) { const sb = 33 * seated;
+        add(GM, "Bagages au standard (33 lb par passager)", d.cargoLoad === sb ? "ok" : "manuel",
+          d.cargoLoad === sb ? `CARGO load ${d.cargoLoad} lb = ${seated} × 33 lb` : `CARGO load ${d.cargoLoad} lb / standard ${sb} lb (${seated} × 33 lb) : masses déclarées ou pesées`); }
+    }
+  }
+
+  const G4 = "Dégagements (météo)";
+  const AP = opts.airports || {};
+  if (d.fpl?.talt) {
+    const a = AP[d.dep], b = AP[d.fpl.talt];
+    if (a && b) { const nm = Math.round(distNm(a, b));
+      add(G4, "Dégagement au décollage à moins de 115 NM (PC-12)", nm <= 115 ? "ok" : "alerte", `${d.dep} → ${d.fpl.talt} : ${nm} NM (orthodromie, coordonnées OurAirports) ; OM-A 8.1.3.10.2`);
+    } else add(G4, "Dégagement au décollage à moins de 115 NM (PC-12)", "manuel", `${d.fpl.talt} absent de la base de terrains : distance à vérifier`);
+    add(G4, "Dégagement au décollage déposé en TALT/ (case 18)", "ok", `TALT/${d.fpl.talt}`);
+  }
+  add(G4, "Dégagement au décollage si le départ n'est pas accessible", "manuel",
+    `Dossier : ${d.fpl?.talt ? "TALT " + d.fpl.talt : "aucun dégagement au décollage"}. Requis si la météo du départ est sous les minima d'atterrissage ou si le retour est impossible ; à moins de 115 NM (OM-A 8.1.3.10.2). Accessibilité météo : version suivante.`);
+  const nAlt = [d.alt1, d.alt2].filter(Boolean).length;
+  const wd = opts.x?.wxDoc?.[d.dest];
+  if (opts.x?.wxDoc && (!wd || (!wd.metar.length && !wd.taf.length)))
+    add(G4, "Pas d'information météo à destination : 2 dégagements requis", nAlt >= 2 ? "ok" : "alerte",
+      `Aucun METAR ni TAF de ${d.dest} dans le dossier ; ${nAlt} dégagement(s) (${[d.alt1, d.alt2].filter(Boolean).join(", ") || "aucun"}) ; OM-A 8.1.3.10.3`);
+  add(G4, "2 dégagements à destination si la destination n'est pas accessible", "manuel",
+    `Dossier : ${nAlt} dégagement(s) (${[d.alt1, d.alt2].filter(Boolean).join(", ") || "aucun"}). Requis si la météo de destination (ETA ±1 h) est sous les minima ou sans information météo (OM-A 8.1.3.10.3). Accessibilité météo : version suivante.`);
+
+  if (opts.refuel) {
+    const pts = [["départ", d.dep], ["destination", d.dest], ["dégagement 1", d.alt1], ["dégagement 2", d.alt2], ["dégagement décollage", d.fpl?.talt]]
+      .filter(([, a]) => a && opts.refuel.has(a));
+    add("Carburant UE", "Terrains de la liste ReFuelEU Aviation", pts.length ? "manuel" : "ok",
+      (pts.length ? pts.map(([k, a]) => `${a} (${k})`).join(", ") + " : entouré(s) sur la note sheet. " : "Aucun terrain du vol dans la liste. ") + opts.refuelSource);
+  }
+  if (g) {
+    const G5 = "Flight card Guru2";
+    const gReg = (g.tail || "").replace("-", "");
+    add(G5, "Même avion", gReg === d.regOfp ? "ok" : "alerte", `Guru ${g.tail} / dossier ${d.reg || d.regOfp}`);
+    add(G5, "Même vol", g.flightId === d.ppsId ? "ok" : "alerte", `Guru ${g.flightId} / dossier ${d.ppsId}`);
+    const to = g.pages.takeoff, ld = g.pages.landing;
+    const als = g.pages.alternates || [];
+    if (to) {
+      add(G5, "Décollage calculé au départ", to.airport === d.dep ? "ok" : "alerte", `Guru ${to.airport} / dossier ${d.dep}`);
+      add(G5, "Masse Guru au décollage ≥ TOW prévue", to.atom >= d.tow ? "ok" : "alerte", `ATOM ${to.atom} / TOW ${d.tow} lb`);
+      if (to.tora !== null && to.todr !== null) add(G5, "TEM perfo limitative au décollage (TORA − TODR < 40 m)", to.tora - to.todr < 40 ? "manuel" : "ok", `TORA ${to.tora} m − TODR ${to.todr} m = ${to.tora - to.todr} m`);
+    } else add(G5, "Page Takeoff", "alerte", "Absente de la flight card");
+    if (ld) {
+      add(G5, "Atterrissage calculé à destination", ld.airport === d.dest ? "ok" : "alerte", `Guru ${ld.airport} / dossier ${d.dest}`);
+      add(G5, "Masse Guru à l'atterrissage ≥ LW prévue", ld.lm >= d.ldw ? "ok" : "alerte", `LM ${ld.lm} / LW ${d.ldw} lb`);
+      if (ld.lda !== null && ld.ldr !== null) add(G5, "TEM perfo limitative à l'atterrissage (LDA − LDR < 40 m)", ld.lda - ld.ldr < 40 ? "manuel" : "ok", `LDA ${ld.lda} m − LDR ${ld.ldr} m = ${ld.lda - ld.ldr} m`);
+    } else add(G5, "Page Dispatch Landing", "alerte", "Absente de la flight card");
+    for (const al of als) {
+      if (al.lda !== null && al.ldr !== null) add(G5, `TEM perfo limitative au dégagement ${al.airport} (LDA − LDR < 40 m)`, al.lda - al.ldr < 40 ? "manuel" : "ok", `LDA ${al.lda} m − LDR ${al.ldr} m = ${al.lda - al.ldr} m`);
+      add(G5, `Dégagement ${al.airport} calculé = dégagement du dossier`, [d.alt1, d.alt2].includes(al.airport) ? "ok" : "alerte", `Guru ${al.airport} / dossier ${[d.alt1, d.alt2].filter(Boolean).join(", ")}`);
+      if (al.lm !== null && d.ldw !== null) add(G5, `Masse Guru au dégagement ${al.airport} ≥ LW prévue`, al.lm >= d.ldw ? "ok" : "alerte", `LM ${al.lm} / LW ${d.ldw} lb`);
+    }
+    // Vent de la carte Guru : TEM au-delà de 15 kt de travers, alerte au-delà de la limite des volets ou 10 kt arrière (OM-B 1.11)
+    for (const [lab, pg] of [["décollage", to], ["atterrissage", ld], ...als.map(a => ["dégagement", a])]) {
+      if (!pg?.rwy) continue;
+      // OM-B 1.5 : largeur de piste ≥ 11 m, altitude-pression ≤ 10 000 ft
+      const rw = (AP[pg.airport]?.r || []).find(r => r[0] === pg.rwy || r[1] === pg.rwy);
+      if (rw && rw[3]) add(G5, `Largeur de piste ${pg.airport} RWY ${pg.rwy} ≥ 11 m`, rw[3] >= 11 ? "ok" : "alerte", `${rw[3]} m (OurAirports, non officiel) ; OM-B 1.5`);
+      if (pg.elev !== null && pg.elev !== undefined) {
+        const pa = pg.qnh ? Math.round(pg.elev + 27 * (1013.25 - pg.qnh)) : null;
+        add(G5, `Altitude-pression ${pg.airport} ≤ 10 000 ft`, (pa ?? pg.elev) <= 10000 ? "ok" : "alerte",
+          `Altitude ${pg.elev} ft${pa !== null ? `, QNH ${pg.qnh} hPa → environ ${pa} ft (27 ft/hPa)` : ""} ; OM-B 1.5`);
+      }
+      if (!pg.wind) continue;
+      const h = rwyHeading(AP, pg.airport, pg.rwy), w = windComp(pg.wind, h?.hdg ?? null);
+      if (!w) continue;
+      if (w.vrb) { add(G5, `Vent ${lab} ${pg.airport} RWY ${pg.rwy}`, w.spd > 10 ? "manuel" : "ok", `VRB/${w.spd} kt : composantes non calculables`); continue; }
+      const lim = CROSS_LIMIT[pg.flaps] ?? null, tail = w.head < 0 ? -w.head : 0;
+      const over = (lim !== null && w.cross > lim) || tail > 10;
+      add(G5, `Vent ${lab} ${pg.airport} RWY ${pg.rwy}`, over ? "alerte" : w.cross > 15 ? "tem" : "ok",
+        `${pg.wind} kt : travers ${w.cross} kt (de ${w.side}), ${w.head >= 0 ? "face " + w.head : "arrière " + tail} kt ; limites volets ${pg.flaps ?? "?"} : travers ${lim ?? "?"} kt, arrière 10 kt. Seuil TEM 15 kt (limite volets 40). Cap ${h.hdg}° (${h.src}).`);
+    }
+    for (const a of [d.alt1, d.alt2].filter(Boolean)) if (!als.some(x => x.airport === a)) add(G5, `Dégagement ${a} calculé dans Guru`, "manuel", "Pas de page « Dispatch Alternate » pour ce terrain");
+  }
+  return L;
+}
+
+// La flight card n'est reportée dans la note sheet que si elle est bien celle de ce vol
+export function guruAlt(d, g) {          // dégagement reporté sur la note sheet : celui du dégagement 1 du dossier
+  const als = g?.pages?.alternates || [];
+  return als.find(a => a.airport === d.alt1) || als[0] || null;
+}
+export function guruMatches(d, g) {
+  return !!g && (g.tail || "").replace("-", "") === d.regOfp && g.flightId === d.ppsId;
+}
+
+export function foreflightUrl(d) {
+  if (!d.fpl) return null;
+  const pts = [d.dep];
+  for (const tok of d.fpl.route.split(" ")) {
+    if (/^[NKM]\d{3,4}[FAS]\d{3,4}$/.test(tok) || tok === "DCT" || tok === "IFR" || tok === "VFR") continue;
+    pts.push(tok.split("/")[0]);
+  }
+  pts.push(d.dest);
+  const spd = m1(/[NK](\d{3,4})[FA]/, d.fpl.route);
+  const q = [...pts];
+  if (spd) q.push(Number(spd) + "kts");
+  if (d.crzFl) q.push(d.crzFl * 100 + "ft");
+  if (d.reg) q.push(d.reg);
+  if (d.eobt) q.push(`${d.dof.y}${d.dof.m}${d.dof.d}T${d.eobt}:00Z`);
+  return "foreflightmobile://maps/search?q=" + q.map(s => /^[A-Za-z0-9:.\-]+$/.test(s) ? s : encodeURIComponent(s)).join("+");
+}
+
+// ---------- TEM (données du dossier + base OurAirports + liste ABM) ----------
+// Lignes 2 du nav log : distance cumulée (NM) et MORA (centaines de ft) à chaque point
+const NAV2 = /^(\S+)\s+(?:(\d{3})\s+)?(\d+)\s+(\S+)\s+(?:[A-Z]\s+)?(?:\d+ft\s+)?(?:\d+\.\d+\s+)?(\d+:\d\d)\s+(\d+)\s/;
+export function parseNavlog(pages) {
+  const main = [], alt = [], alts = {};
+  let inAlt = false, altIcao = null;
+  for (const p of pages) {
+    if (!/AIRWAY\s+MEA\s+ACC/.test(p)) continue;
+    for (const line of p.split("\n")) {
+      const a = /^Alternate (\w{4})/.exec(line);
+      if (a) { inAlt = true; altIcao = a[1]; alts[altIcao] ||= []; continue; }
+      const m = NAV2.exec(line);
+      if (m) { const l = { acc: +m[3], id: m[4], mora: +m[6] * 100 }; if (inAlt) { alt.push(l); alts[altIcao].push(l); } else main.push(l); }
+    }
+  }
+  return { main, alt, altIcao, alts };
+}
+function moraNear(legs, start, near) {      // near(debut, fin) -> le segment touche la zone
+  let prev = start, max = null, ids = [];
+  for (const l of legs) {
+    if (near(prev, l.acc)) { if (max === null || l.mora > max) max = l.mora; ids.push(l.id); }
+    prev = l.acc;
+  }
+  return { max, ids };
+}
+
+export function parseExtras(pages, raws, flows) {
+  const t = pages.join("\n"), r = raws.join("\n"), fl = (flows || raws).join("\n");
+  const x = {};
+  x.elev = {};
+  let m = /\n\s*(\w{4})\s+(-?\d+)ft\s*\n/.exec(t); if (m) x.elev[m[1]] = +m[2];        // départ (1re ligne du nav log)
+  m = /DEST\s+(\w{4})\/[^\n]*Elev:\s*(-?\d+)\s*ft/.exec(t); if (m) x.elev[m[1]] = +m[2];
+  m = /ALTERNATE 1\s+(\w{4})\/[^\n]*Elev:\s*(-?\d+)\s*ft/.exec(t); if (m) x.elev[m[1]] = +m[2];
+  m = /ALTERNATE 2\s+(\w{4})\/[^\n]*Elev:\s*(-?\d+)\s*ft/.exec(t); if (m) x.elev[m[1]] = +m[2];
+  x.dogs = [...t.matchAll(/Dog row (\d)\s+(\d+)(?:[ \t]+(\d+))?/g)].map(d => ({ row: d[1], vals: [d[2], d[3]].filter(Boolean).map(Number) }));
+  // Page carburant Jetfly : fournisseurs listés au départ et à l'arrivée
+  const fr = pages.filter(p => /Flight Fuel Regime|A ?R ?R ?I ?V ?A ?L/.test(p) && /€|S ?U ?P ?P ?L ?I ?E ?R/.test(p)).join("\n");
+  if (fr) {
+    const iD = fr.search(/D ?E ?P ?A ?R ?T ?U ?R ?E\s*—/), iA = fr.search(/A ?R ?R ?I ?V ?A ?L\s*—/);
+    const seg = (a, b) => (a < 0 ? null : fr.slice(a, b > a ? b : undefined));
+    const cnt = s => (s === null ? null : (s.match(/€/g) || []).length);
+    x.fuel = { dep: cnt(seg(iD, iA)), arr: cnt(seg(iA, -1)) };
+  } else x.fuel = null;
+  // SIGMET (ordre du flux : texte propre)
+  m = /SIGMET\(s\) for ([\s\S]*?)End of WX information/.exec(fl);
+  x.sigmets = [];
+  if (m) for (const s of m[1].split(/(?=\b\w{4} SIGMET \S+ VALID)/)) {
+    const h = /(\w{4}) SIGMET (\S+) VALID\s+(\d{6}\/\d{6})/.exec(s); if (!h) continue;
+    const ph = [...s.matchAll(/\b(SEV TURB|SEV ICE(?: \(FZRA\))?|SEV MTW|EMBD TS|OBSC TS|FRQ TS|SQL TS|HVY DS|HVY SS|RDOACT CLD|VA ERUPTION|VA CLD|TC)\b/g)].map(p => p[1]);
+    const lv = /\b(SFC|FL\d{3}|\d+FT)\/((?:FL)?\d{3}|\d+FT)\b/.exec(s);
+    x.sigmets.push({ fir: h[1], num: h[2], valid: h[3], phen: [...new Set(ph)], levels: lv ? lv[0] : null });
+  }
+  // NOTAM des terrains de départ, destination et dégagement : mots-clés TEM
+  x.notams = {};
+  const KW = /\b(RFFS|FIRE FIGHTING|RESCUE AND FIRE|FUEL|JET ?A-?1|PARACHUT\w*|GLIDING|GLIDER\w*|PJE)\b/;
+  const secRe = /\n(Departure|Destination|Alternate) airport (\w{4}) - [^\n]*\n([\s\S]*?)(?=\n(?:Departure|Destination|Alternate|Adequate) airport \w{4} - |\nFIR \w{4} |\nNOTAMs excluded|$)/g;
+  const nStart = r.search(/NOTAMs\s+for flight/);
+  const nt = nStart >= 0 ? r.slice(nStart) : "";
+  for (const s of nt.matchAll(secRe)) {
+    const icao = s[2]; const hits = x.notams[icao] || [];
+    for (const blk of s[3].split(/\|#\d+\|-+/)) {
+      const id = /([A-Z]\d{4}\/\d{2}) NOTAM[NRC]/.exec(blk); const e = /E\)\s*([\s\S]*?)(?:\n[FG]\)|$)/.exec(blk);
+      const k = e && KW.exec(e[1]);
+      if (id && k) hits.push({ id: id[1], kw: k[1], text: e[1].replace(/\s+/g, " ").trim().slice(0, 160) });
+    }
+    x.notams[icao] = hits;
+  }
+  m = /Adequate airport\(s\):\s*([A-Z0-9 ]+)\./.exec(t);
+  x.adequate = m ? [...new Set(m[1].trim().split(/\s+/))] : [];
+  for (const h of t.matchAll(/Adequate airport\s+(\w{4}) - /g)) if (!x.adequate.includes(h[1])) x.adequate.push(h[1]);
+  x.wxRwy = {};
+  for (const w of t.matchAll(/(?:Departure|Destination|Alternate|Adequate) airport (\w{4}) - [^\n]*?RWY((?: \d{2}[LRC]?)+)/g)) x.wxRwy[w[1]] = w[2].trim().split(" ");
+  x.nav = parseNavlog(pages);
+  // METAR / TAF du dossier (pages WX), mis au format standard « METAR OACI ... » / « TAF OACI ... »
+  const wi = fl.indexOf("WX for flight"), we = fl.indexOf("End of WX information", wi);
+  x.wxDoc = null;
+  if (wi >= 0) {
+    x.wxDoc = {}; x.wxSearched = m1(/WX search performed (\d{4}-\d\d-\d\d \d\d:\d\d)/, fl.slice(wi, wi + 400));
+    let cur = null, rep = null;
+    for (const line of fl.slice(wi, we < 0 ? undefined : we).split("\n")) {
+      const h = /(?:Departure|Destination|Alternate|Adequate) airport (\w{4}) - /.exec(line) || /^(\w{4}) - .*(?:Departure|Destination|Alternate|Adequate) airport\s*$/.exec(line);
+      if (h) { cur = h[1]; x.wxDoc[cur] ||= { metar: [], taf: [] }; rep = null; continue; }
+      if (/^SIGMET/.test(line)) { cur = null; continue; }
+      if (!cur) continue;
+      const r = /^(SA|SP|METAR|SPECI|FT|FC|TAF)\s+((?:AMD |COR )?)(\d{6})Z\s*(.*)$/.exec(line.trim());
+      if (r) {
+        const typ = /^(FT|FC|TAF)$/.test(r[1]) ? "taf" : "metar", word = typ === "taf" ? "TAF" : (r[1] === "SP" || r[1] === "SPECI" ? "SPECI" : "METAR");
+        rep = { type: typ, icao: cur, time: r[3], text: `${word} ${r[2]}${cur} ${r[3]}Z ${r[4]}`.replace(/\s+/g, " ").trim() };
+        x.wxDoc[cur][typ].push(rep);
+      } else if (rep && !/=\s*$/.test(rep.text)) rep.text += " " + line.trim();
+    }
+    for (const k in x.wxDoc) for (const t2 of ["metar", "taf"]) x.wxDoc[k][t2].forEach(o => { o.text = o.text.replace(/=\s*$/, ""); });
+  }
+  // Messages de vol (page « All Messages for flight »)
+  x.msgs = [];
+  const mi = fl.indexOf("All Messages for flight");
+  if (mi >= 0) {
+    const me = fl.indexOf("End of Messages information", mi);
+    const lines = fl.slice(mi, me < 0 ? mi + 4000 : me).split("\n").slice(2);
+    for (let k = 0; k < lines.length; k++) {
+      const s = /^\s*Msg Sender:\s*(\S+)\s+Msg Sent:\s*(.+)$/.exec(lines[k]);
+      if (s) x.msgs.push({ title: (lines[k - 1] || "").trim(), sender: s[1], sent: s[2].trim(), body: [] });
+      else if (x.msgs.length && (k + 1 >= lines.length || !/Msg Sender:/.test(lines[k + 1]))) x.msgs.at(-1).body.push(lines[k].trim());
+    }
+    x.msgs.forEach(mg => { mg.body = mg.body.filter(Boolean).join(" ").replace(/\s*Flight Messages Page \d+ of \d+.*$/, ""); });
+  }
+  // SET-IMC : durée totale de risque (si la page est en texte)
+  m = /Total Risk Time[\s\S]{0,60}?(\d+)h\s*(\d+)m\s*(\d+)s/.exec(t);
+  x.riskMin = m ? +m[1] * 60 + +m[2] + +m[3] / 60 : null; x.riskTxt = m ? `${m[1]}h ${m[2]}m ${m[3]}s` : null;
+  return x;
+}
+
+const g2 = x => x?._guru?.pages || null;     // carte Guru2 du vol, attachée par la page
+export function temChecks(d, x, AIRPORTS, ABM, nb, FICHES) {
+  const L = [], G = "TEM (préparation)";
+  const add = (label, tem, detail, st) => L.push({ group: G, label, status: st || (tem ? "tem" : "ok"), detail });
+  const roles = [["départ", d.dep], ["destination", d.dest], ["dégagement 1", d.alt1], ["dégagement 2", d.alt2]].filter(([, a]) => a);
+  const rm = new Map(); for (const [k, a] of roles) rm.set(a, rm.has(a) ? rm.get(a) + ", " + k : k);
+  const uniq = [...rm.entries()];   // [icao, rôles]
+  // Relief : terrain > 2000 ft ou MORA > 5000 ft à moins de 25 NM
+  const nav = x.nav, tot = nav.main.length ? nav.main[nav.main.length - 1].acc : null;
+  const mora = {};   // par rôle : le même terrain peut être départ et dégagement
+  if (nav.main.length) {
+    mora["départ"] = moraNear(nav.main, 0, (a) => a < 25);
+    mora["destination"] = moraNear(nav.main, 0, (a, b) => b > tot - 25);
+  }
+  for (const [icao, legs] of Object.entries(nav.alts || {})) {
+    if (!legs.length) continue;
+    const at = legs[legs.length - 1].acc;
+    const role = icao === d.alt1 ? "dégagement 1" : icao === d.alt2 ? "dégagement 2" : null;
+    if (role) mora[role] = moraNear(legs, tot, (a, b) => b > at - 25);
+  }
+  for (const [role, icao] of roles) {
+    const el = x.elev[icao] ?? AIRPORTS[icao]?.el ?? null;
+    const mo = mora[role];
+    const hi = (el !== null && el > 2000) || (mo && mo.max !== null && mo.max > 5000);
+    add(`Relief — ${icao} (${role})`, hi,
+      `Altitude ${el ?? "n/d"} ft${x.elev[icao] !== undefined ? " (OFP)" : el !== null ? " (OurAirports)" : ""} ; MORA max à moins de 25 NM : ${mo && mo.max !== null ? mo.max + " ft (segments " + mo.ids.join(", ") + ")" : "n/d"}. Seuils : 2000 ft / 5000 ft.`);
+  }
+  // Longueur de piste (OurAirports, non officiel)
+  for (const [icao, role] of uniq) {
+    const ap = AIRPORTS[icao];
+    if (!ap) { add(`Piste < 1000 m — ${icao} (${role})`, true, "Terrain absent de la base OurAirports : longueur à vérifier dans l'AIP."); continue; }
+    const longest = Math.max(...ap.r.map(r => r[2]));
+    const short = ap.r.filter(r => r[2] < 1000).map(r => `${r[0]}/${r[1]} ${r[2]} m`);
+    add(`Piste < 1000 m — ${icao} (${role})`, longest < 1000,
+      `Plus longue piste ${longest} m. ${short.length ? "Pistes de moins de 1000 m : " + short.join(", ") + " (selon la piste en service). " : ""}Source OurAirports, non officielle${x.wxRwy[icao] ? " ; désignations du dossier : " + x.wxRwy[icao].join(" ") : ""}.`);
+  }
+  // Catégorie C
+  for (const [k, lab] of [["dep", "départ"], ["dest", "destination"], ["alt1", "dégagement 1"], ["alt2", "dégagement 2"]]) {
+    const c = d.cat[k]; if (c) add(`Catégorie de terrain — ${c.icao} (${lab})`, c.cat === "C", `CAT ${c.cat} (PIC check-list de l'OFP)`);
+  }
+  // Airport Briefing Manual
+  for (const [icao, role] of uniq) {
+    const e = ABM[icao];
+    add(`Terrain de l'ABM — ${icao} (${role})`, !!e, e ? e.map(s => `ABM ${s}`).join(" ; ") : "Absent de l'ABM (rév. 1.2 du 01/12/2026)");
+  }
+  // Chiens : OM-B 6.4.3 (au plus 45 kg par chien et par adulte ; 2-3 chiens pour un seul adulte : 35 kg au total ; 4 chiens : 3 adultes minimum)
+  const dogVals = x.dogs.flatMap(r => r.vals), dogSum = dogVals.reduce((a, b) => a + b, 0);
+  if (dogSum > 0 && d.pax) {
+    const adults = d.pax.m + d.pax.f, kg = v => Math.round(v / 2.20462 * 10) / 10;
+    const rows = dogVals.filter(v => v > 0);
+    // maximum possible selon le nombre d'adultes (tableau OM-B 6.4.3), nombre de chiens inconnu
+    const maxKg = adults === 0 ? 0 : adults === 1 ? (rows.length > 1 ? 35 : 45) : adults === 2 ? 90 : adults === 3 ? 135 : 180;
+    const over = kg(dogSum) > maxKg || rows.some(v => kg(v) > 45);
+    L.push({ group: G, label: "Chiens en cabine (OM-B 6.4.3)", status: over ? "alerte" : "manuel",
+      detail: `Dog rows : ${x.dogs.map(r => r.row + " = " + r.vals.join("/") + " lb").join(", ")} soit ${kg(dogSum)} kg ; ${adults} adulte(s), maximum possible ${maxKg} kg. Limites : 1 adulte → 1 chien ≤ 45 kg ou 2-3 chiens ≤ 35 kg au total, 4 non autorisés ; 2 adultes → 45 kg par adulte (1 + 2 chiens : 45 + 35 kg), 4 non autorisés ; 3 adultes → jusqu'à 4 chiens (2 chiens d'un même adulte : 35 kg) ; 4 adultes et plus → 1 chien ≤ 45 kg par adulte. Le nombre de chiens par adulte n'est pas dans l'OFP : à vérifier.` });
+  }
+  // Nuit (EASA : entre la fin du crépuscule civil du soir et le début de celui du matin)
+  if (nb?.W) {
+    const z = t => (t ? new Date(t).toISOString().slice(11, 16) + "Z" : "—");
+    for (const [role, icao, t0] of [["départ (ETD)", d.dep, nb.W.etd], ["destination (ETA)", d.dest, nb.W.eta], ["dégagement 1 (ETA)", d.alt1, nb.W.eta], ["dégagement 2 (ETA)", d.alt2, nb.W.eta]]) {
+      const ap = AIRPORTS[icao]; if (!icao) continue;
+      if (!ap) { add(`Nuit — ${icao} (${role})`, false, "Coordonnées absentes de la base : non calculé"); continue; }
+      const n = isNight(ap.lat, ap.lon, t0), tw = civilTwilight(ap.lat, ap.lon, t0);
+      add(`Nuit — ${icao} (${role})`, n, `${z(t0)} ; crépuscule civil : début ${z(tw.dawn)}, fin ${z(tw.dusk)} (soleil à −6°, calcul local)${role.startsWith("dégagement") ? " ; heure d'arrivée au dégagement plus tardive que l'ETA destination" : ""}`);
+    }
+  }
+  // Température froide (OM-A 8.3.3.7 : correction si la température du terrain est à 0 °C ou moins ; limites propres dans l'ABM)
+  {
+    const temps = {};
+    const put = (icao, v, src) => { if (icao && v !== null && v !== undefined && Number.isFinite(v)) (temps[icao] ||= []).push(`${v} °C (${src})`) && (temps[icao].min = Math.min(temps[icao].min ?? 99, v)); };
+    for (const [icao, o] of Object.entries(x.wxDoc || {})) { const mt = o.metar.reduce((b, m) => (!b || m.time > b.time ? m : b), null); const tt = mt && / (M?\d{2})\/(M?\d{2}|\/\/) /.exec(mt.text); if (tt) put(icao, +tt[1].replace("M", "-"), "METAR du dossier " + mt.time + "Z"); }
+    for (const pg of [g2(x)?.takeoff, g2(x)?.landing, ...(g2(x)?.alternates || [])]) if (pg) put(pg.airport, pg.oat, "Guru2");
+    for (const [role, icao] of [["départ", d.dep], ["destination", d.dest], ["dégagement 1", d.alt1], ["dégagement 2", d.alt2]]) {
+      const tp = temps[icao]; if (!icao || !tp) continue;
+      add(`Température froide — ${icao} (${role})`, tp.min <= 0 || !!ABM[icao], `${tp.join(" ; ")}${tp.min <= 0 ? " : corriger les altitudes publiées (OM-A 8.3.3.7)" : ""}${ABM[icao] ? " ; terrain de l'ABM : limite de température propre possible (ex. LSGS), voir " + ABM[icao].join(", ") : ""}`);
+    }
+  }
+  // État de piste (SNOWTAM : codes RWYCC par tiers ; < 5 = piste contaminée)
+  for (const r of (nb?.res || []).filter(r => r.keep && r.n.subj === "SW")) {
+    const s = /^\d{8}\s+(\d{2}[LRC]?)\s+(\d)\/(\d)\/(\d)\s+\S+\s+\S+\s+(\S+)/.exec(r.n.e);
+    if (!s) { add(`SNOWTAM — ${r.icao} (${r.role})`, true, r.n.e); continue; }
+    const rc = Math.min(+s[2], +s[3], +s[4]);
+    add(`État de piste ${r.icao} RWY ${s[1]} (${r.role})`, rc < 5, `RWYCC ${s[2]}/${s[3]}/${s[4]}, état ${s[5]} (${r.n.id})${rc < 5 ? " : piste contaminée (la variation RFFS exige RCC 5 ou 6)" : ""}`);
+  }
+  // Chien à bord
+  const dog = x.dogs.some(r => r.vals.some(v => v > 0));
+  add("Chien à bord", dog, x.dogs.length ? x.dogs.map(r => `Dog row ${r.row} : ${r.vals.join(" / ")}`).join(" ; ") : "Lignes « Dog row » non lues dans l'OFP");
+  // Carburant disponible (page carburant Jetfly)
+  if (x.fuel) {
+    add(`Fournisseur carburant — ${d.dep} (départ)`, !x.fuel.dep, `${x.fuel.dep ?? 0} fournisseur(s) listé(s) dans la page carburant Jetfly`);
+    add(`Fournisseur carburant — ${d.dest} (arrivée)`, !x.fuel.arr, `${x.fuel.arr ?? 0} fournisseur(s) listé(s) dans la page carburant Jetfly`);
+  } else add("Fournisseur carburant", true, "Page carburant Jetfly introuvable dans le dossier");
+  // SIGMET : seulement ceux valides pendant le vol (EOBT → EOBT + EET)
+  const { sg, live, fmt } = sigmetsInFlight(d, x);
+  add("SIGMET valide pendant le vol", live.length > 0,
+    (live.length ? live.map(fmt).join(" ; ") + ". Position par rapport à la route non calculée." : sg.length ? "Aucun pendant le vol. Hors créneau : " + sg.map(fmt).join(" ; ") : "Aucun SIGMET dans le dossier")
+    + ` Créneau du vol : EOBT ${d.eobt}Z + ${d.dur}.`);
+  // NOTAM (filtrés par les fenêtres horaires) : RFFS, carburant, parachutisme / vol à voile
+  if (nb) {
+    const R3 = ["départ", "destination", "dégagement 1", "dégagement 2"];
+    for (const [role, icao] of roles) {
+      const r = rffsFor(icao, role, nb, FICHES);
+      add(`RFFS — ${icao} (${role})`, r.min !== null && r.min <= 1, r.text, r.min === null && r.notams.length ? "manuel" : null);
+      const fu = nb.res.filter(z => z.icao === icao && z.role === role && z.keep && z.why === "carburant");
+      add(`NOTAM carburant — ${icao} (${role})`, fu.length > 0, fu.length ? fu.map(z => `${z.n.id} ${z.n.e.slice(0, 160)}`).join(" | ") : "Aucun NOTAM carburant valide dans la fenêtre");
+      const pj = nb.res.filter(z => z.icao === icao && z.role === role && !z.why.startsWith("hors créneau") && /PARACHUT|GLIDING|GLIDER|\bPJE\b/.test(z.n.e));
+      add(`NOTAM parachutisme / vol à voile — ${icao} (${role})`, pj.length > 0, pj.length ? pj.map(z => `${z.n.id} ${z.n.e.slice(0, 160)}`).join(" | ") : "Aucun NOTAM valide dans la fenêtre (AIP/AIC non lus)");
+    }
+  }
+  return L;
+}
+
+export function sigmetsInFlight(d, x) {
+  const dof = Date.UTC(+d.dof.y, +d.dof.m - 1, +d.dof.d);
+  const toMs = ddhhmm => {   // jour du mois relatif au jour du vol (gère le changement de mois)
+    let day = +ddhhmm.slice(0, 2), base = new Date(dof), y = base.getUTCFullYear(), mo = base.getUTCMonth();
+    if (day - +d.dof.d > 15) mo -= 1; else if (+d.dof.d - day > 15) mo += 1;
+    return Date.UTC(y, mo, day, +ddhhmm.slice(2, 4), +ddhhmm.slice(4, 6));
+  };
+  const eobt = d.eobt ? dof + (+d.eobt.slice(0, 2) * 60 + +d.eobt.slice(3, 5)) * 60000 : null;
+  const [eh, em] = (d.dur || "0:00").split(":").map(Number);
+  const eta = eobt !== null ? eobt + (eh * 60 + em) * 60000 : null;
+  const sg = x.sigmets.map(s => { const [a, b] = s.valid.split("/"); return { ...s, live: eobt === null || (toMs(a) <= eta && toMs(b) >= eobt) }; });
+  const live = sg.filter(s => s.live);
+  const fmt = s => `${s.fir} SIGMET ${s.num} ${s.valid} : ${s.phen.join(", ") || "phénomène non reconnu"}${s.levels ? " " + s.levels : ""}`;
+  return { sg, live, fmt };
+}
+
+// Catégorie RFFS lue dans un texte de NOTAM (null si aucune catégorie chiffrée)
+export function rffsCat(e) {
+  const m = /\b(?:RFFS|RFF|FIRE(?: FIGHTING)?|RESCUE AND FIRE FIGHTING|AD)\b[^.]*?\bCAT(?:EGORY)?\s*(\d{1,2})\b/.exec(e) || /\bCAT(?:EGORY)?\s*(\d{1,2})\s*(?:RFFS|RFF|FIRE)/.exec(e);
+  return m ? +m[1] : null;
+}
+// RFFS d'un terrain : catégorie de la fiche validée + NOTAM RFFS valides dans la fenêtre
+export function rffsFor(icao, role, nb, FICHES) {
+  const f = FICHES?.[icao]?.rffs || null;
+  const notams = nb.res.filter(z => z.icao === icao && z.role === role && z.keep && z.why === "RFFS").map(z => ({ id: z.n.id, cat: rffsCat(z.n.e), e: z.n.e }));
+  const cats = [f?.cat, ...notams.map(n => n.cat)].filter(c => typeof c === "number");
+  const min = cats.length ? Math.min(...cats) : null;
+  const text = [f ? `Catégorie ${f.cat} (fiche validée${f.src ? ", " + f.src : ""})${f.note ? " · " + f.note : ""}` : "Catégorie normale non renseignée : fiche terrain à valider (AIP AD 2.6)",
+    ...notams.map(n => `NOTAM ${n.id} : ${n.cat !== null ? "catégorie " + n.cat : "catégorie non chiffrée, lire le texte"} · ${n.e.slice(0, 200)}`)].join(" | ");
+  return { fiche: f, notams, min, text };
+}
+
+// Accessibilité des terrains : éléments NOTAM + RFFS par terrain et par rôle (la météo est ajoutée par la page)
+export function accessBrief(d, x, nb, FICHES) {
+  const R3 = ["départ", "destination", "dégagement 1", "dégagement 2", "dégagement décollage"];
+  const T = { "terrain / ATC fermé ou restreint": "Ouverture / PPR", "piste fermée ou restreinte": "Piste", "distances déclarées": "Piste",
+    "approche / moyen radio": "Approche", "approche / minima": "Approche", "balisage HS": "Approche", "moyen radio HS": "Moyens radio",
+    "STAR": "Arrivée (STAR)", "SID": "Départ (SID)", "état de piste (SNOWTAM)": "Piste", "carburant": "Carburant", "faune": "Faune" };
+  return nb.W.roles.map(r => {
+    const kept = nb.res.filter(z => z.icao === r.icao && z.role === r.role && z.keep && z.why !== "RFFS");
+    const items = {};
+    for (const z of kept) (items[T[z.why] || z.why] ||= []).push(z);
+    return { ...r, items, rffs: R3.includes(r.role) ? rffsFor(r.icao, r.role, nb, FICHES) : null, sched: kept.some(z => z.schedUnknown) };
+  });
+}
+
+// ---------- Météo collée (format brut aviationweather.gov) ----------
+export function wxStations(d, x, extraDiv) {
+  const list = [];
+  const add = (icao, role) => { if (!icao) return; const e = list.find(s => s.icao === icao); if (e) { if (!e.roles.includes(role)) e.roles.push(role); } else list.push({ icao, roles: [role] }); };
+  add(d.dep, "départ"); add(d.dest, "destination"); add(d.alt1, "dégagement 1"); add(d.alt2, "dégagement 2"); add(d.fpl?.talt, "dégagement décollage");
+  for (const a of x?.adequate || []) add(a, "adéquat");
+  for (const a of x?.setImc?.diversions || d.setImc?.diversions || extraDiv || []) add(a, "SET-IMC");
+  return list;
+}
+export function parseWxText(text) {
+  const out = {};
+  const lines = text.replace(/\r/g, "").split("\n");
+  let cur = null;
+  for (const raw of lines) {
+    const l = raw.trim(); if (!l) continue;
+    const h = /^(METAR|SPECI|TAF)(?:\s+(?:AMD|COR))*\s+([A-Z][A-Z0-9]{3})\s+(\d{6})Z/.exec(l);
+    // METAR sans le mot « METAR » devant (certains formats bruts) : OACI + heure + groupe vent
+    if (!h && !/^\s/.test(raw)) { const b = /^([A-Z][A-Z0-9]{3})\s+(\d{6})Z\s+(?:AUTO\s+|COR\s+)?(?:\d{5}(?:G\d{2,3})?(?:KT|MPS)|VRB\d{2}(?:KT|MPS)|\/{5}KT)/.exec(l); if (b) { cur = { type: "metar", icao: b[1], time: b[2], text: l }; (out[b[1]] ||= { metar: [], taf: [] }).metar.push(cur); continue; } }
+    if (h) {
+      cur = { type: h[1] === "TAF" ? "taf" : "metar", icao: h[2], time: h[3], text: l };
+      const o = out[h[2]] || (out[h[2]] = { metar: [], taf: [] });
+      o[cur.type].push(cur);
+    } else if (cur && /^\s/.test(raw) || (cur && /^(BECMG|TEMPO|PROB\d{2}|FM\d{6}|TL\d|RMK)/.test(l))) cur.text += " " + l;
+  }
+  return out;
+}
+export function ageMinutes(ddhhmm, now = new Date()) {
+  const y = now.getUTCFullYear(), mo = now.getUTCMonth(), day = +ddhhmm.slice(0, 2);
+  let t = Date.UTC(y, mo, day, +ddhhmm.slice(2, 4), +ddhhmm.slice(4, 6));
+  if (t - now.getTime() > 2 * 864e5) t = Date.UTC(y, mo - 1, day, +ddhhmm.slice(2, 4), +ddhhmm.slice(4, 6));
+  return Math.round((now.getTime() - t) / 60000);
+}
+
+// ---------- NOTAM : lecture, horaires (champ D) et filtre « essentiel » ----------
+const MON = { JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5, JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11 };
+const WD = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
+const yymmddhhmm = v => Date.UTC(2000 + +v.slice(0, 2), +v.slice(2, 4) - 1, +v.slice(4, 6), +v.slice(6, 8), +v.slice(8, 10));
+
+export function parseNotams(raws) {
+  const r = raws.join("\n");
+  const i0 = r.search(/NOTAMs\s+for flight/); if (i0 < 0) return [];
+  let i1 = r.indexOf("NOTAMs excluded in accordance", i0); if (i1 < 0) i1 = r.length;
+  const out = [];
+  for (const blk of r.slice(i0, i1).split(/\n(?=[A-Z]\d{4}\/\d{2} NOTAM[NRC]\b)/)) {
+    const b = blk.replace(/NOTAMs Page \d+ of \d+\n?/g, "").replace(/\|#\d+\|-+[^\n]*/g, "");
+    const id = /([A-Z]\d{4}\/\d{2}) NOTAM([NRC])/.exec(b); if (!id) continue;
+    const q = /Q\)\s*(\w{4})\/Q(\w{4})\//.exec(b);
+    if (!q) continue;                                    // NOTAM cité dans le texte d'un autre
+    const A = /A\)\s*((?:\w{4}\s*)+?)\s*B\)/.exec(b);
+    const B = /B\)\s*(\d{10})/.exec(b), C = /C\)\s*(\d{10}|PERM)/.exec(b);
+    const fld = k => { const m = new RegExp("\\n" + k + "\\)\\s*([\\s\\S]*?)(?=\\n[A-G]\\)|\\n\\[|\\n(?:Departure|Destination|Alternate|Adequate) airport |\\n[^\\n]*(?:Departure|Destination|Alternate|Adequate) airport\\s*(?:\\n|$)|\\nFIR(?:\\(s\\))? \\w{4}|\\nSNOWTAM|$)").exec(b); return m ? m[1].replace(/\s+/g, " ").trim() : null; };
+    out.push({ id: id[1], type: id[2], fir: q?.[1] ?? null, q: q?.[2] ?? null, subj: q ? q[2].slice(0, 2) : null, cond: q ? q[2].slice(2, 4) : null,
+      a: A ? A[1].trim().split(/\s+/) : [], b: B ? yymmddhhmm(B[1]) : null, c: C ? (C[1] === "PERM" ? Infinity : yymmddhhmm(C[1])) : null,
+      d: fld("D"), e: (fld("E") || "").replace(/'{2,}/g, "'"), f: fld("F"), g: fld("G") });
+  }
+  // SNOWTAM (état de piste) : gardés tels quels pour le terrain concerné
+  for (const s of r.slice(i0, i1).matchAll(/SNOWTAM (\d+)\s*\n\s*(\w{4})\s*\n\s*((\d{2})(\d{2})(\d{2})(\d{2})[^\n]*)/g)) {
+    const ref = new Date();   // année : celle du vol (corrigée plus bas par notamBrief si besoin)
+    out.push({ id: "SNOWTAM " + s[1], type: "S", fir: null, q: "SNOWTAM", subj: "SW", cond: null, a: [s[2]], b: null, c: null, d: null, e: s[3].trim(), f: null, g: null });
+  }
+  // une même NOTAM peut apparaître sous plusieurs FIR : on dédoublonne par identifiant
+  return [...new Map(out.map(n => [n.id, n])).values()];
+}
+
+// Champ D -> fonction (début, fin) => true / false / null (null = horaire non interprété)
+export function scheduleActive(d, refMs, start, end) {
+  if (!d) return true;
+  const ref = new Date(refMs), ry = ref.getUTCFullYear(), rm = ref.getUTCMonth();
+  const yearOf = mo => (mo - rm > 6 ? ry - 1 : rm - mo > 6 ? ry + 1 : ry);
+  const day = (mo, dd) => Date.UTC(yearOf(mo), mo, dd);
+  const norm = d.toUpperCase().replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
+  const segs = norm.split(",").map(s => s.trim()).filter(Boolean);
+  let curMon = null;
+  const rules = [];
+  for (const seg of segs) {
+    const [main, exc] = seg.split(" EXC ");
+    const parseDays = (txt, rule) => {        // remplit rule.dates / rule.wd ; false si non compris
+      const tk = txt.split(" ").filter(Boolean);
+      for (let i = 0; i < tk.length; i++) {
+        const t = tk[i]; let m;
+        if (MON[t] !== undefined) { curMon = MON[t]; continue; }
+        if ((m = /^(\d{2})-([A-Z]{3})$/.exec(t)) && MON[m[2]] !== undefined && /^\d{2}$/.test(tk[i + 1] || "")) {
+          if (curMon === null) return false;
+          rule.dates.push([day(curMon, +m[1]), day(MON[m[2]], +tk[i + 1])]); curMon = MON[m[2]]; i++; continue;
+        }
+        if ((m = /^(\d{2})-(\d{2})$/.exec(t))) { if (curMon === null) curMon = rm; rule.dates.push([day(curMon, +m[1]), day(curMon, +m[2])]); continue; }
+        if (/^\d{2}$/.test(t)) { if (curMon === null) curMon = rm; rule.dates.push([day(curMon, +t), day(curMon, +t)]); continue; }
+        if ((m = /^([A-Z]{3})-([A-Z]{3})$/.exec(t)) && WD[m[1]] !== undefined && WD[m[2]] !== undefined) {
+          for (let w = WD[m[1]]; ; w = (w + 1) % 7) { rule.wd.add(w); if (w === WD[m[2]]) break; } continue;
+        }
+        if (WD[t] !== undefined) { rule.wd.add(WD[t]); continue; }
+        if (t === "DAILY" || t === "H24") continue;
+        return false;
+      }
+      return true;
+    };
+    const tm = [...main.matchAll(/\b(\d{4})-(\d{4})\b/g)];
+    if (/\bSR\b|\bSS\b/.test(main)) return null;           // lever/coucher du soleil : non calculé
+    const daysTxt = main.replace(/\b\d{4}-\d{4}\b/g, " ").trim();
+    const rule = { dates: [], wd: new Set(), xdates: [], xwd: new Set(), times: tm.map(x => [x[1], x[2]]) };
+    if (!rule.times.length && !/H24/.test(main)) return null;
+    if (!rule.times.length) rule.times = [["0000", "2400"]];
+    if (!parseDays(daysTxt, rule)) return null;
+    if (exc) { const x = { dates: [], wd: new Set() }; if (!parseDays(exc, x)) return null; rule.xdates = x.dates; rule.xwd = x.wd; }
+    rules.push(rule);
+  }
+  const D0 = Date.UTC(new Date(start).getUTCFullYear(), new Date(start).getUTCMonth(), new Date(start).getUTCDate()) - 864e5;
+  for (let t = D0; t <= end; t += 864e5) {
+    const wd = new Date(t).getUTCDay();
+    for (const r of rules) {
+      const inD = !r.dates.length || r.dates.some(([a, b]) => t >= a && t <= b);
+      const inW = !r.wd.size || r.wd.has(wd);
+      const ex = r.xdates.some(([a, b]) => t >= a && t <= b) || r.xwd.has(wd);
+      if (!inD || !inW || ex) continue;
+      for (const [s, e] of r.times) {
+        const sm = (+s.slice(0, 2) * 60 + +s.slice(2)) * 6e4, em = (+e.slice(0, 2) * 60 + +e.slice(2)) * 6e4;
+        const a = t + sm, z = em <= sm ? t + 864e5 + em : t + em + (e === "2359" ? 6e4 : 0);
+        if (a < end && z > start) return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Fenêtres de validité (choix de la pilote) : départ ETD −1h/+1h ; destination ETA −2h/+1h ;
+// dégagements ETA −1h/+2h ; adéquats entre ETD et ETA
+export function notamWindows(d, x) {
+  const dof = Date.UTC(+d.dof.y, +d.dof.m - 1, +d.dof.d);
+  const etd = dof + (+d.eobt.slice(0, 2) * 60 + +d.eobt.slice(3, 5)) * 6e4;
+  const eet = d.fpl?.eet ? (+d.fpl.eet.slice(0, 2) * 60 + +d.fpl.eet.slice(2)) : (() => { const [h, m] = (d.dur || "0:00").split(":").map(Number); return h * 60 + m; })();
+  const eta = etd + eet * 6e4, H = 36e5;
+  const roles = [];
+  const add = (icao, role, a, b) => { if (icao) roles.push({ icao, role, a, b }); };
+  add(d.dep, "départ", etd - H, etd + H);
+  add(d.dest, "destination", eta - 2 * H, eta + H);
+  add(d.alt1, "dégagement 1", eta - H, eta + 2 * H);
+  add(d.alt2, "dégagement 2", eta - H, eta + 2 * H);
+  add(d.fpl?.talt, "dégagement décollage", etd - H, etd + H);
+  for (const a of x?.adequate || []) add(a, "adéquat", etd, eta);
+  return { etd, eta, roles };
+}
+
+const PC12_MTOW_KG = 4740;   // 10 450 lb
+export function classifyNotam(n, role) {
+  const e = n.e, s = n.subj || "";
+  const has = re => re.test(e);
+  const PROC = ["PI", "PO", "PA", "PK", "PD", "PU", "PM"];
+  if (s === "SW") return role === "adéquat" ? [false, "SNOWTAM (adéquat)"] : [true, "état de piste (SNOWTAM)"];
+  if (/^O[BL]/.test(s) || (!PROC.includes(s) && !/^I/.test(s) && has(/\b(CRANE|OBST)\b/))) return [false, "obstacle"];
+  if (has(/\bTRAINING\b/)) return [false, "entraînement"];
+  if (has(/\b(HELICOPTERS?|ROTARY|HEL)\b/) && !has(/FIXED WING|ALL ACFT|AEROPLANES?/)) return [false, "concerne les hélicoptères"];
+  const mt = /MTOW (\d+) ?KG AND UNDER/.exec(e); if (mt && +mt[1] < PC12_MTOW_KG) return [false, "restriction pour avions plus légers que le PC-12"];
+  if (has(/\b(DEER|BIRDS?|WILDLIFE|ANIMALS?)\b/)) return [true, "faune"];
+  const DEST_ROLES = ["destination", "dégagement 1", "dégagement 2", "dégagement décollage", "adéquat"];
+  if (["IC", "IG", "IL", "ID", "IM", "IS", "IT"].includes(s)) return [true, "approche / moyen radio"];
+  if (/^N/.test(s)) {                     // moyens radio : retenus seulement s'ils sont hors service
+    if (has(/REMOTE STATUS INDICATOR/)) return [false, "indicateur de statut à distance seulement"];
+    if (s.startsWith("N") && (n.cond === "AS" || has(/\bU\/S\b|UNSERVICEABLE|OUT OF SERVICE|FUORI SERVIZIO|ON TEST|DO NOT USE/))) return [true, "moyen radio HS"];
+    return [false, "moyen radio : limitation sans indisponibilité"];
+  }
+  if (["PI", "PO", "PK", "PU", "PM"].includes(s)) return DEST_ROLES.includes(role) ? [true, "approche / minima"] : [false, "procédure d'approche au départ"];
+  if (s === "PA") return DEST_ROLES.includes(role) && role !== "dégagement décollage" ? [true, "STAR"] : [false, "STAR hors arrivée"];
+  if (s === "PD") return role === "départ" || role === "dégagement décollage" ? [true, "SID"] : [false, "SID hors départ"];
+  if (s === "FA" || /^A[ETZCRD]$/.test(s)) {
+    if (has(/\b(AD|ATC|AERODROME|AIRPORT)\b.*\b(CLSD|CLOSED)\b|\bCLSD\b|\bONLY ACCEPTING\b|\bPPR\b|\bNOT AVBL FOR\b|\bOPR HR|\bHOURS? OF (OPERATION|SERVICE)|\bDEACTIVATED\b/)) return [true, "terrain / ATC fermé ou restreint"];
+    return [false, "information aérodrome sans impact"];
+  }
+  if (s === "MR") return has(/\bCLSD\b|\bCLOSED\b|\bNOT AVBL\b|\bU\/S\b|\bREDUCED\b|\bSHORTENED\b|\bRESTRICTED\b/) ? [true, "piste fermée ou restreinte"] : [false, "information piste"];
+  if (s === "MD") return ["départ", "destination", "dégagement 1", "dégagement 2"].includes(role) ? [true, "distances déclarées"] : [false, "distances déclarées (adéquat)"];
+  if (["LA", "LR", "LE", "LC", "LT", "LZ", "LH"].includes(s)) return has(/U\/S|NOT AVBL|OUT OF SERVICE/) ? [true, "balisage HS"] : [false, "information balisage"];
+  if (s === "FF" || has(/\bRFFS\b|FIRE FIGHTING/)) return ["départ", "destination", "dégagement 1", "dégagement 2"].includes(role) ? [true, "RFFS"] : [false, "RFFS (adéquat)"];
+  if (s === "FU" || has(/\bFUEL\b|JET ?A-?1/)) return [true, "carburant"];
+  return [false, "catégorie non retenue (" + (n.q || "sans Q-code") + ")"];
+}
+
+export function notamBrief(d, x, notams) {
+  const W = notamWindows(d, x), res = [];
+  for (const n of notams) {
+    for (const r of W.roles.filter(r => n.a.includes(r.icao))) {
+      let keep, why, sched = true;
+      if (n.b !== null && n.c !== null && (n.b > r.b || n.c < r.a)) { keep = false; why = "hors créneau (validité B-C)"; }
+      else {
+        sched = scheduleActive(n.d, W.etd, r.a, r.b);
+        if (sched === false) { keep = false; why = "hors créneau (horaire D)"; }
+        else { [keep, why] = classifyNotam(n, r.role); }
+      }
+      res.push({ n, icao: r.icao, role: r.role, win: [r.a, r.b], keep, why, schedUnknown: sched === null });
+    }
+  }
+  return { W, res };
+}
