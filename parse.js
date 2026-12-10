@@ -381,7 +381,7 @@ export function foreflightUrl(d) {
   const q = [...pts];
   if (spd) q.push(Number(spd) + "kts");
   if (d.crzFl) q.push(d.crzFl * 100 + "ft");
-  if (d.reg) q.push(d.reg);
+  // pas d'immatriculation : ForeFlight garde le profil avion choisi dans l'app (un seul profil PC-12 pour toute la flotte)
   if (d.eobt) q.push(`${d.dof.y}${d.dof.m}${d.dof.d}T${d.eobt}:00Z`);
   return "foreflightmobile://maps/search?q=" + q.map(s => /^[A-Za-z0-9:.\-]+$/.test(s) ? s : encodeURIComponent(s)).join("+");
 }
