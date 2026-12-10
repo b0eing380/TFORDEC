@@ -66,7 +66,6 @@ table.wx code{font:13px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
     <span class="btn primary" aria-hidden="true">Choisir les PDF</span>
     <p>Dossier PPS (obligatoire) et flight card Guru2 (facultatif), ensemble ou l'un après l'autre. Les fichiers sont lus sur cet appareil : rien n'est envoyé.</p>
   </label>
-  <div class="cb"><input id="cbUrl" type="url" placeholder="… ou colle ici le lien CrewBriefing du mail" autocomplete="off"><button type="button" id="cbGo">Ouvrir le lien</button></div>
   <div class="files" id="files"></div>
   <div class="err" id="err" role="alert"></div>
 </div></section>
@@ -142,7 +141,7 @@ import { pdfPagesText } from "./text.js";
 import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js";
 import { AIRPORTS } from "./airports.js";
 import { ABM } from "./abm.js";
-import { wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js";
+import { setImcOf, setImcSite, SETIMC_MIN, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js";
 import { FICHES } from "./fiches.js";
 import { fillNoteSheet } from "./fill.js";
 import { TEMPLATE_B64 } from "./template.js";
@@ -164,12 +163,13 @@ const current = () => TABS.some(t => t[0] === location.hash.slice(1)) ? location
 // TEM = menaces du briefing (statut « tem », ou ligne sans écart du groupe TEM) ; tout le reste = points à vérifier
 const isTem = c => c.status === "tem" || (c.group === "TEM (préparation)" && c.status === "ok");
 const pointChecks = () => S.checks.filter(c => !isTem(c));
+const allPoints = () => !S.d ? [] : [...pointChecks(), ...setImcSites().list.map(r => ({ group: "SET-IMC", label: `Landing site ${r.icao} (OM-A 8.1.13.3, table 18)`, status: r.status, detail: r.parts.join(" ; ") }))];
 // Cases cochées : gardées sur cet appareil, par vol
 const doneKey = () => "tfordec-done-" + (S.d?.ppsId || "aucun");
 const getDone = () => { try { return JSON.parse(store.get(doneKey()) || "[]"); } catch { return []; } };
 function sub(id) {
   if (!S.d) return id === "points" ? "Dépose le dossier PPS" : "";
-  const nb = S.checks.filter(c => c.status === "alerte").length, nm = S.checks.filter(c => c.status === "manuel").length;
+  const AP = allPoints(), nb = AP.filter(c => c.status === "alerte").length, nm = AP.filter(c => c.status === "manuel").length;
   if (id === "note-sheet") return S.useGuru ? "Dossier + Guru2" : (S.g ? "Guru2 non reportée" : "Sans Guru2");
   const nt = S.checks.filter(c => c.status === "tem").length;
   if (id === "briefing") { const nt2 = S.checks.filter(c => c.status === "tem").length; const k = new Set(S.nb?.res.filter(r => r.keep).map(r => r.n.id)); return `${nt2} TEM · NOTAM : ${k.size} retenu${k.size > 1 ? "s" : ""} sur ${S.notams?.length ?? 0}`; }
@@ -179,7 +179,7 @@ function sub(id) {
 }
 function renderTabs() {
   const cur = current(), done = getDone();
-  const nb = S.checks.filter(c => c.status === "alerte").length;
+  const nb = allPoints().filter(c => c.status === "alerte").length;
   $("tabs").innerHTML = TABS.map(([id, n, label]) => {
     const on = done.includes(id);
     return `<li class="${id === cur ? "cur" : ""} ${on ? "done" : ""}">
@@ -201,23 +201,6 @@ async function readPdf(file) {
   const pdf = await pdfjsLib.getDocument({ data }).promise;
   return pdfPagesText(pdf);
 }
-// Lien CrewBriefing : le PDF n'est lisible que si le site CrewBriefing autorise la lecture depuis une autre page (CORS)
-async function fromLink() {
-  const u = ($("cbUrl").value || "").trim(); $("err").textContent = "";
-  if (!/^https:\/\//.test(u)) { $("err").textContent = "Le lien doit commencer par https://"; return; }
-  $("cbGo").textContent = "Chargement…";
-  try {
-    const r = await fetch(u, { credentials: "omit" });
-    if (!r.ok) throw new Error("réponse " + r.status);
-    const b = await r.blob();
-    if (!/pdf/i.test(b.type) && !(await b.slice(0, 5).text()).startsWith("%PDF")) throw new Error("le lien ne renvoie pas directement le PDF");
-    await handle([new File([b], "Dossier CrewBriefing.pdf", { type: "application/pdf" })]);
-  } catch (e) {
-    $("err").textContent = `Lecture directe impossible (${e.message || "accès refusé par CrewBriefing"}). Ouvre le lien dans Safari, enregistre le PDF dans Fichiers, puis dépose-le avec « Choisir les PDF ».`;
-  }
-  $("cbGo").textContent = "Ouvrir le lien";
-}
-$("cbGo").addEventListener("click", fromLink);
 async function handle(files) {
   $("err").textContent = "";
   for (const f of files) {
@@ -245,8 +228,7 @@ async function rebuild() {
   S.pdfBytes = await fillNoteSheet(window.PDFLib, tpl, d, S.c, S.useGuru ? S.g : null, opts);
   const pax = d.pax ? `${d.paxTotal} PAX` : "PAX n/d";
   $("flight").hidden = false;
-  $("flight").innerHTML = [`<b>${esc(d.callsign)}</b>`, `${esc(d.dep)} → ${esc(d.dest)}`, esc(d.date), `EOBT ${esc(d.eobt)}Z`,
-    esc(d.reg || d.regOfp), esc(d.flightType || ""), pax, `CRZ FL${String(d.crzFl).padStart(3, "0")}`, d.fpl ? `FPL ${esc(d.fpl.rulesType)}` : ""].map(s => `<span>${s}</span>`).join("");
+  $("flight").innerHTML = `<span><b>${esc(d.callsign)}</b> - ${esc(d.dep)}->${esc(d.dest)}</span>`;
   renderTabs(); renderView();
   if (!$("wxp").hidden) wxRender();
 }
@@ -303,7 +285,7 @@ function renderView() {
     };
     $("siFl")?.addEventListener("change", siSave); $("siDiv")?.addEventListener("change", siSave);
   } else if (cur === "points") {
-    const P = pointChecks(), n = st => P.filter(c => c.status === st).length, nTem = S.checks.filter(c => c.status === "tem").length;
+    const P = allPoints(), n = st => P.filter(c => c.status === st).length, nTem = S.checks.filter(c => c.status === "tem").length;
     const lab = { ok: "OK", alerte: "Alerte", manuel: "À vérifier" };
     const open = P.filter(c => c.status !== "ok"), ok = P.filter(c => c.status === "ok");
     const list = arr => [...new Set(arr.map(c => c.group))].map(gr => `<h3>${esc(gr)}</h3><ul class="checks">` + arr.filter(c => c.group === gr)
@@ -438,9 +420,10 @@ function briefingHtml() {
   const { live } = sigmetsInFlight(d, S.x);
   const dw = wxFor(d.dest), dm = dw.m, age = dm ? ageMinutes(dm.time) : null;
   const metShort = dm ? dm.text.replace(/^(METAR|SPECI)\s+/, "").replace(/^[A-Z]{4}\s+\d{6}Z\s+/, "").replace(/\s+(Q|A)\d{4}.*$/, "").replace(/\s+M?\d{2}\/M?\d{2}\b/, "") : null;
-  const wxSt = live.length || !dm || age > 70 || dw.src === "dossier" ? "manuel" : "info";
+  const si = setImcSites(), siBad = si.list.filter(r => r.status === "alerte").length, siOk = si.list.filter(r => r.status === "ok").length;
+  const wxSt = siBad ? "alerte" : live.length || !dm || age > 70 || dw.src === "dossier" || si.list.some(r => r.status !== "ok") ? "manuel" : "info";
   out.push(rb("wx", "Weather", wxSt,
-    `${live.length ? `${live.length} SIGMET en vol` : "pas de SIGMET en vol"} · ${esc(d.dest)} ${dm ? esc(metShort) + ` <small>(${dw.src === "dossier" ? "dossier, " : ""}${age < 120 ? age + " min" : age < 2880 ? Math.round(age / 60) + " h" : Math.round(age / 1440) + " j"})</small>` : "METAR n/d"}`,
+    `${live.length ? `${live.length} SIGMET en vol` : "pas de SIGMET en vol"} · ${esc(d.dest)} ${dm ? esc(metShort) + ` <small>(${dw.src === "dossier" ? "dossier, " : ""}${age < 120 ? age + " min" : age < 2880 ? Math.round(age / 60) + " h" : Math.round(age / 1440) + " j"})</small>` : "METAR n/d"} · SET-IMC ${si.list.length ? `${siOk}/${si.list.length} accessible${siOk > 1 ? "s" : ""}${siBad ? ` · <b style="color:var(--bad)">${siBad} sous minima</b>` : ""}` : "terrains à saisir"}`,
     weatherSection().replace(/^\s*<h3[^>]*>Weather<\/h3>/, "")));
 
   // 4. ATC flight plan
@@ -528,6 +511,12 @@ function adequateAlerts(groups) {
   }
   return out;
 }
+// Terrains SET-IMC : ceux de l'analyse du dossier, sinon la saisie de la note sheet ; météo à jour, sinon celle du dossier
+function setImcSites() {
+  const d = S.d, si = setImcOf(d, { setImcManual: d.setImc ? null : setImcGet(d) }), a = +S.nb.W.etd, b = +S.nb.W.eta;
+  const list = (si?.diversions || []).map(ic => { const w = wxFor(ic); return setImcSite(ic, AIRPORTS[ic], w.m, w.t, a, b); });
+  return { list, a, b };
+}
 function weatherSection() {
   const d = S.d, z = t => new Date(t).toISOString().slice(11, 16) + "Z";
   const { sg, live, fmt } = sigmetsInFlight(d, S.x);
@@ -546,6 +535,8 @@ function weatherSection() {
       ${wxLine(a.icao)}${r}<div class="det">${notes ? "NOTAM : " + notes : "NOTAM : aucune contrainte retenue"}</div></div></li>`;
   };
   const main = acc.filter(a => a.role !== "adéquat"), adq = acc.filter(a => a.role === "adéquat");
+  const si = setImcSites(), siLab = { ok: "accessible", alerte: "sous minima", manuel: "à vérifier" };
+  const siRows = si.list.map(r => `<li><span class="pill ${r.status}">${siLab[r.status]}</span><div><b>${esc(r.icao)}</b> · SET-IMC <small style="color:var(--mute)">${z(si.a)}–${z(si.b)}</small>${wxLine(r.icao)}${r.parts.map(t => `<div class="det">${esc(t)}</div>`).join("")}</div></li>`).join("");
   const rows = main.map(row).join(""), adRows = adq.map(row).join("");
   return `<h3 style="margin-top:22px">Weather</h3>
     <h3 style="font-size:15px">1. Vue globale du vol</h3>
@@ -555,6 +546,9 @@ function weatherSection() {
     <p class="det" style="margin:0 0 6px"><small>${fromDoc ? `METAR / TAF du dossier (recherche ${esc(S.x?.wxSearched || "?")} UTC) : utilise le nuage pour la météo à jour. ` : ""}Météo vs minima non évaluée automatiquement (fiches terrain et minima à valider).</small></p>
     ${have ? "" : `<p class="note" style="margin:0 0 8px"><button id="wxgo" type="button">Récupérer METAR / TAF</button></p>`}
     <ul class="checks">${rows}</ul>
+    <h3 style="font-size:15px">3. Terrains SET-IMC (landing sites)</h3>
+    <p class="det" style="margin:0 0 6px"><small>OM-A 8.1.13.3, table 18 : piste ≥ ${SETIMC_MIN.rwy} m ; avec TAF/METAR visibilité ≥ ${SETIMC_MIN.vis} m et plafond ≥ ${SETIMC_MIN.ceil} ft AAL ; sinon ForeFlight « Daily » ${SETIMC_MIN.visDaily} m / ${SETIMC_MIN.ceilDaily} ft. TAF lu sur le créneau ETD → ETA, au pire cas (une période BECMG reste acquise jusqu'à la fin du TAF).</small></p>
+    ${si.list.length ? `<ul class="checks">${siRows}</ul>` : `<p class="det">Aucun terrain SET-IMC connu : ${S.d.setImc ? "l'analyse du dossier n'en liste pas" : "saisis-les dans l'onglet Note sheet (analyse SET-IMC non lisible en texte)"}.</p>`}
     ${adq.length ? `<details class="small"><summary>Météo des ${adq.length} terrains adéquats</summary><ul class="checks">${adRows}</ul></details>` : ""}
     <details class="small"><summary>RFFS : ce que dit l'OM-A 8.1.2.2 pour le PC-12</summary><div class="det" style="line-height:1.6">
       Catégorie RFFS du PC-12 : 3. Départ et destination : 3 ou mieux, une catégorie en dessous si l'Annexe 14 (chap. 9.2) le prévoit. Déclassement temporaire par NOTAM au départ ou à destination : deux catégories en dessous. Dégagements (décollage, destination, en route) : deux catégories en dessous. Mise en place, convoyage, entraînement : niveau 1 partout.<br>
@@ -587,7 +581,7 @@ function wxRender() {
   }).join("");
   box.innerHTML = `<h2>Météo à jour</h2>${S.wxMsg ? `<p class="note" style="margin:0 0 8px"><b>${esc(S.wxMsg)}</b></p>` : ""}
     <div class="wxst">${st.map(s => `<span>${esc(s.icao)} · ${esc(s.roles.join(", "))}</span>`).join("")}</div>
-    <details><summary>Secours sans connecteur : copier-coller depuis aviationweather.gov</summary>
+    <details${S.wxOpenPaste ? " open" : ""}><summary>Secours sans connecteur : copier-coller depuis aviationweather.gov</summary>
     <ol><li><a href="${esc(url)}">Ouvrir les METAR et TAF à jour</a> (s'ouvre dans le navigateur).</li>
     <li>Tout sélectionner, copier, revenir ici.</li><li>Coller ci-dessous.</li></ol>
     <textarea id="wxin" placeholder="Colle ici les METAR et TAF bruts">${esc(S.wxRaw || "")}</textarea></details>
@@ -597,7 +591,7 @@ function wxRender() {
   $("wxin").addEventListener("input", e => {
     S.wxRaw = e.target.value; S.wx = parseWxText(S.wxRaw);
     S.wxAt = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-    clearTimeout(S.wxT); S.wxT = setTimeout(() => { const pos = e.target.selectionStart; wxRender(); if (current() === "briefing") renderView(); $("wxin").focus(); $("wxin").setSelectionRange(pos, pos); }, 600);
+    clearTimeout(S.wxT); S.wxT = setTimeout(() => { const pos = e.target.selectionStart; wxRender(); renderTabs(); if (current() === "briefing" || current() === "points") renderView(); $("wxin").focus(); $("wxin").setSelectionRange(pos, pos); }, 600);
   });
 }
 // Récupération automatique par le connecteur « Airfield Directory » (outil airfield_weather_get)
@@ -748,9 +742,34 @@ const ERRTXT = {
   blocked_by_policy: "Cet outil du connecteur n'est pas disponible ici.",
   held_export: "Les connecteurs ne sont pas disponibles pour cette page dans cette vue."
 };
+// Version GitHub : CheckWX (clé gratuite dans config.js), lu directement depuis la page si CheckWX l'autorise
+const CHECKWX = typeof window.TFORDEC_CHECKWX === "string" && window.TFORDEC_CHECKWX.trim() ? window.TFORDEC_CHECKWX.trim() : null;
+async function wxCheckWx() {
+  const st = wxStations(S.d, S.x, setImcGet(S.d)?.div).map(s => s.icao); S.wxSrc = {}; S.wxMsg = "Récupération CheckWX en cours…"; wxRender();
+  const lines = [];
+  try {
+    for (let i = 0; i < st.length; i += 20) {
+      const ids = st.slice(i, i + 20).join(",");
+      for (const kind of ["metar", "taf"]) {
+        const r = await fetch(`https://api.checkwx.com/v2/${kind}/${ids}`, { headers: { "X-API-Key": CHECKWX } });
+        if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "clé CheckWX refusée" : "réponse " + r.status);
+        for (const t of (await r.json()).data || []) if (typeof t === "string") lines.push(kind === "taf" ? (/^TAF\b/.test(t) ? t : "TAF " + t) : (/^(METAR|SPECI)\b/.test(t) ? t : "METAR " + t));
+      }
+    }
+    S.wxRaw = lines.join("\n"); S.wx = parseWxText(S.wxRaw);
+    S.wxAt = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    S.wxMsg = `Météo récupérée à ${S.wxAt} par CheckWX (source non officielle). Vérifie les heures d'observation.`;
+  } catch (e) {
+    S.wxMsg = `CheckWX : lecture impossible (${e.message || "accès refusé depuis cette page"}). Utilise le copier-coller ci-dessous.`; S.wxOpenPaste = true;
+  }
+  renderTabs(); if (current() === "briefing" || current() === "points") renderView();
+  wxRender();
+}
 async function wxAuto() {
   if (!S.d) { wxRender(); return; }
-  if (!mcpNs) { S.wxMsg = "Récupération automatique indisponible dans cette vue : utilise le lien et le copier-coller."; wxRender(); return; }
+  if (!mcpNs && CHECKWX) return wxCheckWx();
+  if (!mcpNs) { S.wxMsg = window.claude?.use ? "Récupération automatique indisponible dans cette vue : utilise le lien et le copier-coller ci-dessous."
+      : "Version GitHub : pas de connecteur météo. Utilise le lien et le copier-coller ci-dessous, ou ajoute une clé CheckWX gratuite dans config.js."; S.wxOpenPaste = true; wxRender(); return; }
   const st = wxStations(S.d, S.x, setImcGet(S.d)?.div); S.wxSrc = {}; S.wxMsg = `Récupération en cours (0/${st.length})…`; wxRender();
   const parts = []; let n = 0, fatal = null;
   for (const s of st) {
@@ -769,7 +788,7 @@ async function wxAuto() {
   }
   S.wxRaw = parts.join("\n"); S.wx = parseWxText(S.wxRaw);
   S.wxAt = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  if (current() === "briefing") renderView();
+  renderTabs(); if (current() === "briefing" || current() === "points") renderView();
   S.wxMsg = fatal || `Météo récupérée à ${S.wxAt} par le connecteur Airfield Directory (source non officielle). Vérifie les heures d'observation.`;
   wxRender();
 }

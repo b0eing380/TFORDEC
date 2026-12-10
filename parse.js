@@ -847,3 +847,76 @@ export function notamBrief(d, x, notams) {
   }
   return { W, res };
 }
+
+// ---------- SET-IMC : aérodrome retenu comme landing site (OM-A 8.1.13.3, table 18) ----------
+// Piste ≥ 1000 m ; avec TAF/METAR : visibilité ≥ 800 m et plafond ≥ 200 ft AAL ; sans TAF/METAR (ForeFlight « Daily ») : 1200 m et 300 ft.
+export const SETIMC_MIN = { rwy: 1000, vis: 800, ceil: 200, visDaily: 1200, ceilDaily: 300 };
+// visibilité dominante (m) et plafond (ft, première couche BKN/OVC/VV) d'une suite de groupes METAR/TAF
+export function wxElems(tokens) {
+  let vis = null, ceil = null, cavok = false, noCeil = false;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t === "CAVOK") { cavok = true; vis = 10000; noCeil = true; continue; }
+    if (vis === null && /^\d{4}(NDV)?$/.test(t)) { vis = +t.slice(0, 4); continue; }
+    if (vis === null && /^P?\d{1,2}SM$/.test(t)) { vis = Math.round(parseInt(t.replace("P", ""), 10) * 1609); continue; }
+    if (vis === null && /^\d\/\dSM$/.test(t)) { const [a, b] = t.replace("SM", "").split("/"); vis = Math.round(a / b * 1609); continue; }
+    const c = /^(BKN|OVC)(\d{3})/.exec(t) || /^(VV)(\d{3}|\/\/\/)/.exec(t);
+    if (c) { const h = c[2] === "///" ? 0 : +c[2] * 100; if (ceil === null || h < ceil) ceil = h; continue; }
+    if (/^(NSC|SKC|CLR|NCD|NSW)$/.test(t) && t !== "NSW") noCeil = true;
+  }
+  return { vis, ceil, cavok, noCeil };
+}
+// découpe un TAF en périodes : base, FM, BECMG, TEMPO, PROBxx (TEMPO), avec début/fin en ms (référence = date du vol)
+export function tafPeriods(text, ref) {
+  const R = new Date(ref);
+  const at = (dd, hh, mm = 0) => {
+    let best = null;
+    for (const dm of [-1, 0, 1]) { const t = Date.UTC(R.getUTCFullYear(), R.getUTCMonth() + dm, +dd, +hh, +mm); if (best === null || Math.abs(t - ref) < Math.abs(best - ref)) best = t; }
+    return best;
+  };
+  const tk = text.replace(/=\s*$/, "").split(/\s+/);
+  let i = tk.findIndex(t => /^\d{4}\/\d{4}$/.test(t)); if (i < 0) return [];
+  const span = t => { const [a, b] = t.split("/"); return [at(a.slice(0, 2), a.slice(2)), at(b.slice(0, 2), b.slice(2))]; };
+  const [v0, v1] = span(tk[i]);
+  const out = [{ kind: "base", a: v0, b: v1, tok: [] }];
+  let cur = out[0];
+  for (i = i + 1; i < tk.length; i++) {
+    const t = tk[i];
+    if (/^(RMK|TX|TN)/.test(t)) { if (t === "RMK") break; continue; }
+    let m;
+    if ((m = /^FM(\d{2})(\d{2})(\d{2})$/.exec(t))) { cur = { kind: "FM", a: at(m[1], m[2], m[3]), b: v1, tok: [] }; out.push(cur); continue; }
+    if (/^(BECMG|TEMPO)$/.test(t) || /^PROB\d{2}$/.test(t)) {
+      let kind = t; if (/^PROB/.test(t) && tk[i + 1] === "TEMPO") { kind = t + " TEMPO"; i++; }
+      const s = /^\d{4}\/\d{4}$/.test(tk[i + 1]) ? span(tk[++i]) : [v0, v1];
+      cur = { kind, a: s[0], b: kind === "BECMG" ? v1 : s[1], tok: [] }; out.push(cur); continue;   // BECMG : le changement reste acquis jusqu'à la fin du TAF
+    }
+    cur.tok.push(t);
+  }
+  return out.map(p => ({ ...p, ...wxElems(p.tok) }));
+}
+// m, t : METAR et TAF {text}; a, b : créneau (ms) ; runways : AIRPORTS[icao].r
+export function setImcSite(icao, ap, m, t, a, b) {
+  const M = SETIMC_MIN, lng = ap?.r?.length ? Math.max(...ap.r.map(r => r[2] || 0)) : null;
+  const res = { icao, rwy: lng, rwyOk: lng === null ? null : lng >= M.rwy, parts: [], status: "ok" };
+  const below = e => (e.vis !== null && e.vis < M.vis) || (e.ceil !== null && e.ceil < M.ceil);
+  const fmt = e => `visi ${e.vis === null ? "n/d" : e.vis >= 9999 ? "≥ 10 km" : e.vis + " m"}, plafond ${e.ceil === null ? (e.noCeil ? "aucun" : "aucun BKN/OVC") : e.ceil + " ft"}`;
+  if (!t && !m) {
+    res.status = "manuel"; res.parts.push(`Pas de TAF ni de METAR : prévision ForeFlight « Daily », minima ${M.visDaily} m et ${M.ceilDaily} ft AAL`);
+  }
+  if (t) {
+    const P = tafPeriods(t.text, a).filter(p => p.a < b && p.b > a);
+    if (!P.length) { res.status = "manuel"; res.parts.push("TAF ne couvrant pas le créneau du vol"); }
+    const firm = P.filter(p => !/TEMPO|PROB/.test(p.kind)), temp = P.filter(p => /TEMPO|PROB/.test(p.kind));
+    const worst = L => L.reduce((w, p) => ({ vis: p.vis !== null && (w.vis === null || p.vis < w.vis) ? p.vis : w.vis, ceil: p.ceil !== null && (w.ceil === null || p.ceil < w.ceil) ? p.ceil : w.ceil, noCeil: w.noCeil && (p.noCeil || p.ceil === null) }), { vis: null, ceil: null, noCeil: true });
+    if (firm.length) { const w = worst(firm); res.parts.push(`TAF (pire cas hors TEMPO) : ${fmt(w)}`); if (below(w)) res.status = "alerte"; }
+    if (temp.length) { const w = worst(temp); if (below(w)) { res.parts.push(`${[...new Set(temp.filter(below).map(p => p.kind))].join(", ")} : ${fmt(w)}`); if (res.status === "ok") res.status = "manuel"; } }
+  }
+  if (m) {
+    const e = wxElems(m.text.split(/\s+/).slice(2)); res.parts.push(`METAR : ${fmt(e)}`);
+    if (below(e)) { if (!t) res.status = "alerte"; else if (res.status === "ok") res.status = "manuel"; }
+  }
+  if (res.rwyOk === false) res.status = "alerte";
+  res.parts.unshift(lng === null ? "Piste : longueur inconnue (terrain absent de la base)" : `Piste la plus longue ${lng} m ${lng >= M.rwy ? "≥" : "<"} ${M.rwy} m (OurAirports, non officiel)`);
+  if (lng === null && res.status === "ok") res.status = "manuel";
+  return res;
+}
