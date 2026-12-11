@@ -143,3 +143,13 @@ export function windRunway(rwys, wind, hdgOf) {
   if (sc.length > 1 && sc[0].head - sc[1].head < 3) return { rwy: sc[0].r, ambiguous: true, why: "vent travers, deux pistes possibles" };
   return { rwy: sc[0].r, ambiguous: false, why: `vent ${m[1]}°/${spd} kt` };
 }
+
+// MSA 25 NM d'une carte IAC (cartouche « MSA ») : plus haute altitude des secteurs, en ft
+export function iacMsa(words) {
+  const m = words.find(w => /^MSA/.test(w.s)); if (!m) return null;
+  const near = words.filter(w => w !== m && Math.abs(w.y - m.y) < 70 && Math.abs((w.x + w.x1) / 2 - (m.x + m.x1) / 2) < 70);
+  const has25 = /25/.test(m.s) || near.some(w => /^25(NM)?$/.test(w.s) || /25NM/.test(w.s));
+  const alts = near.map(w => /^(\d{4,5})(ft)?$/.exec(w.s)).filter(Boolean).map(r => +r[1]).filter(v => v >= 1000 && v <= 20000);
+  if (!alts.length) return null;
+  return { msa: Math.max(...alts), sectors: [...new Set(alts)].sort((a, b) => a - b), r25: has25 };
+}

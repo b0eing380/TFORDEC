@@ -142,7 +142,8 @@ ul.nt summary{cursor:pointer;line-height:1.45;list-style:none}ul.nt summary::-we
 .msg{border-left:3px solid var(--warn);padding:4px 10px;margin:8px 0;font-size:14px}
 details.small>summary{font-size:14px;color:var(--mute);cursor:pointer;margin-top:10px}
 ol.fp{margin:8px 0;padding-left:22px;font-size:14px}ol.fp li{margin:3px 0}
-.tm{margin:8px 0}.okall>summary{cursor:pointer;margin-top:16px;font-weight:600}
+.tm{margin:8px 0}details.sub>summary{color:var(--ink);font-size:15px;margin:0}
+.okall>summary{cursor:pointer;margin-top:16px;font-weight:600}
 .cb{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}.cb input{flex:1;min-width:220px;font:inherit;padding:6px 10px;border:1px solid var(--line,#ccc);border-radius:8px}
 </style>
 <main class="band" style="padding-top:8px"><div class="wrap">
@@ -152,23 +153,23 @@ ol.fp{margin:8px 0;padding-left:22px;font-size:14px}ol.fp li{margin:3px 0}
   </div>
 </div></main>
 
-<script src="config.js?v=20261211f"></script>
+<script src="config.js?v=20261211g"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261211f";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211f";
-import { AIRPORTS } from "./airports.js?v=20261211f";
-import { ABM } from "./abm.js?v=20261211f";
-import { guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211f";
-import { FICHES } from "./fiches.js?v=20261211f";
+import { pdfPagesText } from "./text.js?v=20261211g";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211g";
+import { AIRPORTS } from "./airports.js?v=20261211g";
+import { ABM } from "./abm.js?v=20261211g";
+import { guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211g";
+import { FICHES } from "./fiches.js?v=20261211g";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261211f").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261211f";
-import { TEMPLATE_B64 } from "./template.js?v=20261211f";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211f";
-import * as pdfjsLib from "./pdfjs.js?v=20261211f";
+import("./iac.js?v=20261211g").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261211g";
+import { TEMPLATE_B64 } from "./template.js?v=20261211g";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211g";
+import * as pdfjsLib from "./pdfjs.js?v=20261211g";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211f";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211g";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -183,10 +184,17 @@ const current = () => TABS.some(t => t[0] === location.hash.slice(1)) ? location
 // TEM = menaces du briefing (statut « tem », ou ligne sans écart du groupe TEM) ; tout le reste = points à vérifier
 const isTem = c => c.status === "tem" || (c.group === "TEM (préparation)" && c.status === "ok");
 const pointChecks = () => S.checks.filter(c => !isTem(c));
-const allPoints = () => !S.d ? [] : [...pointChecks(), ...setImcSites().list.map(r => ({ group: "SET-IMC", label: `Landing site ${r.icao} (OM-A 8.1.13.3, table 18)`, status: r.status, detail: r.parts.join(" ; ") })),
+const allPoints = () => !S.d ? [] : [...pointChecks(), ...(() => { const L = setImcSites().list, out = [];
+    // sous les minima : une ligne chacun ; à vérifier (pas de TAF/METAR, TAF hors créneau…) et conformes : une ligne repliable
+    L.filter(r => r.status === "alerte").forEach(r => out.push({ group: "SET-IMC", label: `Landing site ${r.icao} sous les minima (OM-A 8.1.13.3, table 18)`, status: "alerte", detail: r.parts.join(" ; ") }));
+    const m = L.filter(r => r.status === "manuel"), ok = L.filter(r => r.status === "ok");
+    if (m.length) out.push({ group: "SET-IMC", label: `${m.length} landing site${m.length > 1 ? "s" : ""} à vérifier (pas de TAF/METAR ou TAF hors créneau) : ${m.map(r => r.icao).join(", ")}`, status: "manuel", detail: "Touche pour le détail", sub: m.map(r => `${r.icao} : ${r.parts.join(" ; ")}`) });
+    if (ok.length) out.push({ group: "SET-IMC", label: `Landing sites accessibles : ${ok.map(r => r.icao).join(", ")}`, status: "ok", detail: "OM-A 8.1.13.3, table 18" });
+    return out; })(),
   ...(() => { const q = adqSetops(); if (!q) return []; return [{ group: "SET-IMC", label: "NOTAM des terrains de la feuille SETOPS", status: q.src === "dossier" || q.noNotam.length ? "manuel" : "ok",
       detail: q.src === "dossier" ? `Feuille SETOPS non lisible : saisir ses terrains (note sheet) ; NOTAM affichés pour les adéquats du dossier ${q.dossier.join(", ")}`
         : q.noNotam.length ? `NOTAM absents du dossier pour ${q.noNotam.join(", ")} : à consulter à part` : `Terrains en route : ${q.sites.join(", ") || "aucun"}` }]; })(),
+  { group: "ATC", label: "Plan de vol accepté (ACK)", status: S.x?.fplAck ? "ok" : "manuel", detail: S.x?.fplAck ? `ACK trouvé : ${S.x.fplAck.text}` : "Aucun « ACK » dans les flight messages du dossier : vérifier l'acceptation du plan de vol" },
   ...accessRows().filter(r => r.v.status === "alerte").map(r => ({ group: "Météo des terrains", label: `${r.icao} (${r.role}) : ${r.v.nomet ? "pas d'information météo" : "sous les minima"}`, status: "alerte", detail: r.v.lines.join(" ; ") })),
   ...(() => { const dc = destCheck(accessRows()); return dc && dc.nAlt < 2 ? [{ group: "Météo des terrains", label: "2 dégagements destination requis (OM-A 8.1.3.10.3)", status: "alerte", detail: `${dc.why} ; ${dc.nAlt} dégagement au dossier${dc.cand.length ? " ; terrains proches avec météo : " + dc.cand.map(c => `${c.ic} ${c.nm} NM`).join(", ") : ""}` }] : []; })()];
 // Cases cochées : gardées sur cet appareil, par vol
@@ -246,6 +254,8 @@ async function rebuild() {
   const opts = { refuel: REFUELEU, refuelSource: REFUELEU_SOURCE, setImcManual: d.setImc ? null : setImcGet(d), depElev: S.x?.elev?.[d.dep] ?? null, airports: AIRPORTS, x: S.x };
   enRouteSites(d);
   S.nb = notamBrief(d, S.x, S.notams || []);
+  try { opts.siteOk = siteOkMap(); } catch { opts.siteOk = {}; }
+  { const m = IAC && /^LF/.test(d.dep) ? iacCached(d.dep)?.msa : null; opts.msa = m && m.r25 ? m.msa : null; }
   S.useGuru = guruMatches(d, S.g);
   S.c = computePPS(d, S.useGuru ? S.g : null);          // FOB et holding recalculés avec la carte Guru2 du vol
   S.x._guru = S.useGuru ? S.g : null;
@@ -318,7 +328,7 @@ function renderView() {
     const open = P.filter(c => c.status !== "ok"), ok = P.filter(c => c.status === "ok");
     const list = arr => [...new Set(arr.map(c => c.group))].map(gr => `<h3>${esc(gr)}</h3><ul class="checks">` + arr.filter(c => c.group === gr)
         .sort((a, b) => (a.status === "alerte" ? 0 : 1) - (b.status === "alerte" ? 0 : 1))
-        .map(c => `<li><span class="pill ${c.status}">${lab[c.status]}</span><div>${esc(c.label)}<div class="det">${esc(c.detail)}</div></div></li>`).join("") + `</ul>`).join("");
+        .map(c => `<li><span class="pill ${c.status}">${lab[c.status]}</span><div>${c.sub ? `<details class="small sub"><summary>${esc(c.label)}</summary>${c.sub.map(t => `<div class="det">${esc(t)}</div>`).join("")}</details>` : `${esc(c.label)}<div class="det">${esc(c.detail)}</div>`}</div></li>`).join("") + `</ul>`).join("");
     v.innerHTML = `<div class="sum"><div><b style="color:var(--bad)">${n("alerte")}</b>alertes</div><div><b style="color:var(--warn)">${n("manuel")}</b>à vérifier</div><div><b style="color:var(--ok)">${n("ok")}</b>conformes</div></div>
       ${open.length ? list(open) : `<p class="det">Aucune alerte ni vérification manuelle.</p>`}
       <details class="okall"><summary>Voir les ${ok.length} contrôles conformes</summary>${list(ok)}</details>
@@ -459,7 +469,8 @@ function briefingHtml() {
     weatherSection().replace(/^\s*<h3[^>]*>Weather<\/h3>/, "")));
 
   // 4. ATC flight plan
-  const fp = d.fpl, atc = by(x => /plan de vol|FPL|TALT|SET-IMC|FL de croisière|FL du plan|Terrains de déroutement|Durée totale de risque|dégagement/i.test(x.label) || x.group === "SET-IMC" || x.group === "Dégagements (météo)");
+  const fp = d.fpl, ackC = { group: "ATC", label: "Plan de vol accepté (ACK)", status: S.x?.fplAck ? "ok" : "manuel", detail: S.x?.fplAck ? `ACK trouvé : ${S.x.fplAck.text}` : "Aucun « ACK » dans les flight messages du dossier : vérifier que le plan de vol est accepté (ACK) avant le départ" };
+  const atc0 = by(x => /plan de vol|FPL|TALT|SET-IMC|FL de croisière|FL du plan|Terrains de déroutement|Durée totale de risque|dégagement/i.test(x.label) || x.group === "SET-IMC" || x.group === "Dégagements (météo)"), atc = [ackC, ...atc0];
   out.push(rb("atc", "ATC flight plan", worst(atc) === "ok" ? "ok" : worst(atc) || "info",
     fp ? `${esc(fp.rulesType)} · FL${String(d.crzFl).padStart(3, "0")} · ${esc(d.firstPoint || "")} … · ALTN ${esc((fp.altns || []).join(" "))}${fp.talt ? " · TALT " + esc(fp.talt) : ""}` : "plan de vol non lu",
     `${fp ? `<p class="det"><b>Route</b> : <code>${esc(fp.route)}</code><br><b>Case 18</b> : <code>${esc(fp.f18)}</code></p>` : ""}${chk2(atc)}`));
@@ -625,6 +636,17 @@ async function setopsOcr() {
   } catch (e) { toast(`Carte SETOPS : ${e.message || e}`); }
   S.ocrBusy = false;
 }
+// Terrain SETOPS « bon » : landing site accessible (table 18) et aucune fermeture repérée dans ses NOTAM
+function siteOkMap() {
+  const out = {}, si = setImcSites();
+  for (const r of si.list) {
+    const items = S.nb.res.filter(z => z.icao === r.icao && z.keep);
+    const al = adequateAlerts([{ r: { icao: r.icao }, items }]);
+    const noNotam = (S.x?.adqNoNotam || []).includes(r.icao);
+    out[r.icao] = r.status === "ok" && !al.length && !noNotam;
+  }
+  return out;
+}
 // Terrains en route = ceux de la feuille SETOPS (carte de l'analyse SET-IMC) ; NOTAM vérifiés pour eux seuls.
 // Feuille illisible et terrains non saisis : on garde les adéquats du dossier, en le signalant.
 function enRouteSites(d) {
@@ -657,9 +679,16 @@ async function iacFetch(ic) {
   const f = airacFolder(), page = `${f.path}FR-AD-2.${ic}-fr-FR.html`;
   const r = await fetch(siaUrl(page), { cache: "no-store" }); if (!r.ok) throw new Error(`page AD 2 ${ic} : réponse ${r.status}`);
   const html = await r.text();
-  const files = [...new Set([...html.matchAll(new RegExp(`(AD_2_${ic}_IAC_RWY(\\w+?)_[A-Z0-9_]+?)\\.pdf`, "g"))].map(m => m[1]))].filter(n => !/_INA_|_AR(_|$)/.test(n));
-  const charts = [];
-  for (const file of files) {
+  const files = [...new Set([...html.matchAll(new RegExp(`(AD_2_${ic}_IAC_RWY(\\w+?)_[A-Z0-9_]+?)\\.pdf`, "g"))].map(m => m[1]))].filter(n => !/_AR(_|$)/.test(n));
+  const ina = files.filter(n => /_INA_/.test(n)), fna = files.filter(n => !/_INA_/.test(n));
+  const charts = []; let msa = null;
+  for (const file of ina.slice(0, 3)) {
+    try { const pr = await fetch(siaUrl(`${f.path}Cartes/${ic}/${file}.pdf`)); if (!pr.ok) continue;
+      const g = await IAC.iacGlyphs(pdfjsLib, new Uint8Array(await pr.arrayBuffer())), m = IAC.iacMsa(IAC.iacWords(g.glyphs));
+      if (m && (!msa || m.msa > msa.msa)) msa = { ...m, file };
+    } catch {}
+  }
+  for (const file of fna) {
     const rwy = /_RWY(\d{2}[LRC]?)/.exec(file)?.[1] || null;
     try {
       const pr = await fetch(siaUrl(`${f.path}Cartes/${ic}/${file}.pdf`)); if (!pr.ok) throw new Error("réponse " + pr.status);
@@ -667,20 +696,22 @@ async function iacFetch(ic) {
       charts.push({ file, rwy, list: m.list || [], err: m.err || null });
     } catch (e) { charts.push({ file, rwy, list: [], err: e.message }); }
   }
-  const o = { at: Date.now(), airac: f.id, folder: f.path, charts };
+  const o = { at: Date.now(), airac: f.id, folder: f.path, charts, msa };
   store.set(iacKey(ic, f.id), JSON.stringify(o));
   return o;
 }
 if (window.TFORDEC_DEBUG) window.__T = { S, iacLoadAll: (...a) => iacLoadAll(...a), renderView: () => renderView() };
 async function iacLoadAll(force = false) {
   if (!WXRELAY || !S.d || !IAC) return;
-  const d = S.d, list = [...new Set([d.dep, d.dest, d.alt1, d.alt2, d.fpl?.talt].filter(ic => ic && /^LF/.test(ic)))].filter(ic => force || !iacCached(ic));
+  S.iacTried = S.iacTried || new Set();
+  const d = S.d, list = [...new Set([d.dep, d.dest, d.alt1, d.alt2, d.fpl?.talt].filter(ic => ic && /^LF/.test(ic)))].filter(ic => force || (!iacCached(ic) && !S.iacTried.has(ic)));
+  list.forEach(ic => S.iacTried.add(ic));
   if (!list.length) return;
   S.iacMsg = `Lecture des cartes d'approche eAIP France (${list.join(", ")})…`; toast(S.iacMsg);
   const errs = [];
   for (const ic of list) { try { await iacFetch(ic); } catch (e) { errs.push(`${ic} : ${e.message}`); } }
   S.iacMsg = errs.length ? `Cartes eAIP : ${errs.join(" ; ")}` : `Minima eAIP France lus (${list.join(", ")}, AIRAC ${airacFolder().id})`;
-  toast(S.iacMsg); renderTabs(); if (current() === "briefing" || current() === "points") renderView();
+  toast(S.iacMsg); await rebuild();
 }
 // piste visée : Guru2 (départ, destination, dégagement 1) ; sinon face au vent ; choix de la pilote si doute
 const rwyPickKey = ic => `tfordec-rwy-${S.d?.callsign || ""}-${S.d?.date || ""}-${ic}`;
@@ -766,6 +797,7 @@ function weatherSection() {
   return `<h3 style="margin-top:22px">Weather</h3>
     <h3 style="font-size:15px">1. Vue globale du vol</h3>
     <ul class="checks"><li><span class="pill ${live.length ? "tem" : "ok"}">SIGMET</span><div>${live.length ? live.map(s => esc(fmt(s))).join("<br>") + '<div class="det">Position par rapport à la route non calculée.</div>' : "Aucun SIGMET valide pendant le vol" + (sg.length ? `<div class="det">Hors créneau : ${sg.map(s => esc(fmt(s))).join(" ; ")}</div>` : "")}</div></li>
+    <li><span class="pill ${d.windComp && d.windComp.head && d.windComp.kt >= 30 ? "tem" : "ok"}">vent</span><div>Vent moyen sur la route : ${d.windComp ? `<b>${d.windComp.kt} kt ${d.windComp.head ? "de face" : "arrière"}</b> (OFP)` : "non indiqué dans l'OFP"}</div></li>
     <li><span class="pill manuel">en route</span><div>Givrage / turbulence en route : à lire sur la coupe verticale${S.x?.chartPages?.xsec >= 0 ? "" : " (pas de coupe verticale dans ce dossier)"}</div></li></ul>
     ${S.x?.chartPages?.xsec >= 0 ? `<figure class="dfig"><img class="dchart" data-page="${S.x.chartPages.xsec}" alt="Coupe verticale le long de la route (dossier, page ${S.x.chartPages.xsec + 1})"><figcaption>Coupe verticale le long de la route · dossier p. ${S.x.chartPages.xsec + 1}</figcaption></figure>` : ""}
     ${(S.x?.chartPages?.sigwx || []).length ? `<details class="small"><summary>Cartes TEMSI / SIGWX du dossier (${S.x.chartPages.sigwx.length})</summary>${S.x.chartPages.sigwx.map(k => `<figure class="dfig"><img class="dchart" data-page="${k}" alt="Carte du temps significatif, page ${k + 1}"><figcaption>Dossier p. ${k + 1}</figcaption></figure>`).join("")}</details>` : ""}
@@ -1012,7 +1044,7 @@ async function wxRelay() {
   S.wxMsg = fail.length === st.length ? `Relais météo injoignable (${[...errs].join(", ")}). Utilise le copier-coller ci-dessous.`
     : `Météo aviationweather.gov récupérée à ${S.wxAt} : ${n} terrain${n > 1 ? "s" : ""} sur ${st.length}${fail.length ? ` (échec pour ${fail.join(" ")} : ${[...errs].join(", ")})` : ""}. Réappuie sur le nuage pour actualiser.`;
   if (fail.length === st.length) S.wxOpenPaste = true;
-  renderTabs(); if (current() === "briefing" || current() === "points") renderView();
+  await rebuild();
   wxRender();
 }
 // Version GitHub : CheckWX (clé gratuite dans config.js), lu directement depuis la page si CheckWX l'autorise

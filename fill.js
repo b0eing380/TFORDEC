@@ -18,7 +18,7 @@ export async function fillNoteSheet(PDFLib, templateBytes, d, c, g, opts = {}) {
   const doc = await PDFDocument.load(templateBytes);
   const page = doc.getPage(0);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const blue = rgb(0.05, 0.15, 0.55);
+  const blue = rgb(0.05, 0.15, 0.55), green = rgb(0.05, 0.5, 0.15);
   const txt = (x, top, s, size = 9) => { if (s !== null && s !== undefined && s !== "") page.drawText(String(s), { x, y: H - top, size, font: bold, color: blue }); };
   const ring = (box) => {
     const [x0, x1, t0, t1] = box;
@@ -86,6 +86,8 @@ export async function fillNoteSheet(PDFLib, templateBytes, d, c, g, opts = {}) {
   // TOSA (IFSD) = altitude du terrain de départ + 1000 ft (OFP, sinon Guru2)
   const depElev = opts.depElev ?? g?.pages?.takeoff?.elev ?? null;
   if (depElev !== null) txt(340.0, 369.5, `${Math.ceil((depElev + 1000) / 10) * 10} ft`, 9);   // arrondi à la dizaine supérieure
+  // MSA 25 NM du terrain de départ (eAIP France, carte d'approche initiale)
+  if (opts.msa) txt(340.0, 389.8, `${opts.msa} ft`, 9);
 
   // SET OPS
   const fl = v => "FL" + String(v).padStart(3, "0");
@@ -95,7 +97,8 @@ export async function fillNoteSheet(PDFLib, templateBytes, d, c, g, opts = {}) {
   for (const s of [d.crzFl !== null ? "CRZ : " + fl(d.crzFl) : null, lvl !== null ? "SET-IMC : " + fl(lvl) : "SET-IMC : n/d", "Terrains :"]) { txt(302, y, s, 8.5); y += 12; }
   const divs = si?.diversions || [];
   const cols = divs.length > 4 ? 2 : 1;                         // au-delà de 4 terrains : 2 colonnes
-  divs.forEach((ap, k) => txt(310 + (k % cols) * 42, y + Math.floor(k / cols) * 11, ap, 8.5));
+  // vert : terrain SETOPS dont NOTAM et météo sont bons (opts.siteOk), bleu sinon
+  divs.forEach((ap, k) => { const s = String(ap); if (!s) return; page.drawText(s, { x: 310 + (k % cols) * 42, y: H - (y + Math.floor(k / cols) * 11), size: 8.5, font: bold, color: opts.siteOk?.[ap] ? green : blue }); });
 
   // LANDING DATA
   txt(494.0, 511.0, lw !== null ? `${lw} lb` : null, 9);

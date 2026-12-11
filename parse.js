@@ -86,6 +86,7 @@ export function parsePPS(pages) {
   if (!Number.isFinite(d.altFuelUsed)) d.altFuelUsed = null;
   d.firstPoint = d.fpl ? firstRoutePoint(d.fpl.route) : null;
   d.refuelEuLb = num(m1(/ReFuelEU\s*=\s*(\d+)\s*lb/, t));
+  { const w = /Wind comp:\s*(\d+)\s*KTS?\s*(HEAD|TAIL)/i.exec(t); d.windComp = w ? { kt: +w[1], head: /HEAD/i.test(w[2]) } : null; }
   d.handlers = {};
   for (const h of (d.fpl?.f18 || "").matchAll(/HANDLED BY ([A-Z0-9][A-Z0-9 &.-]*?) ([A-Z]{4})\b/g)) d.handlers[h[2]] = h[1].trim();
   // Catégories de terrain (PIC check-list)
@@ -496,6 +497,10 @@ export function parseExtras(pages, raws, flows) {
   // SET-IMC : durée totale de risque (si la page est en texte)
   m = /Total Risk Time[\s\S]{0,60}?(\d+)h\s*(\d+)m\s*(\d+)s/.exec(t);
   x.riskMin = m ? +m[1] * 60 + +m[2] + +m[3] / 60 : null; x.riskTxt = m ? `${m[1]}h ${m[2]}m ${m[3]}s` : null;
+  // plan de vol accepté : message « ACK » (IFPS / ATC) dans les flight messages ou le dossier
+  { const m = (x.msgs || []).find(z => /\bACK\b|ACKNOWLEDGE/i.test(`${z.title} ${z.body}`));
+    const fl = m ? null : (flows || []).map(p => /^.{0,80}(-TITLE\s+ACK\b|\bACK\b.{0,60}\b(IFPL|FPL|IFPS)\b).{0,80}$/m.exec(p)).find(Boolean);
+    x.fplAck = m ? { src: "message", text: `${m.title} (${m.sender}, ${m.sent})` } : fl ? { src: "dossier", text: fl[0].trim().slice(0, 140) } : null; }
   // pages graphiques utiles au briefing : coupe verticale, cartes TEMSI / SIGWX, carte SETOPS (SET-IMC)
   const F = flows || raws;
   x.chartPages = { xsec: F.findIndex(p => /VERTICAL CROSS SECTION/i.test(p)), sigwx: F.map((p, k) => /SIGNIFICANT WEATHER/i.test(p) || (p.length < 200 && /Données du .* UTC/.test(p)) ? k : -1).filter(k => k >= 0),
