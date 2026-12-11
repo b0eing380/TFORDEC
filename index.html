@@ -153,23 +153,23 @@ ol.fp{margin:8px 0;padding-left:22px;font-size:14px}ol.fp li{margin:3px 0}
   </div>
 </div></main>
 
-<script src="config.js?v=20261211g"></script>
+<script src="config.js?v=20261211h"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261211g";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211g";
-import { AIRPORTS } from "./airports.js?v=20261211g";
-import { ABM } from "./abm.js?v=20261211g";
-import { guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211g";
-import { FICHES } from "./fiches.js?v=20261211g";
+import { pdfPagesText } from "./text.js?v=20261211h";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211h";
+import { AIRPORTS } from "./airports.js?v=20261211h";
+import { ABM } from "./abm.js?v=20261211h";
+import { guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211h";
+import { FICHES } from "./fiches.js?v=20261211h";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261211g").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261211g";
-import { TEMPLATE_B64 } from "./template.js?v=20261211g";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211g";
-import * as pdfjsLib from "./pdfjs.js?v=20261211g";
+import("./iac.js?v=20261211h").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261211h";
+import { TEMPLATE_B64 } from "./template.js?v=20261211h";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211h";
+import * as pdfjsLib from "./pdfjs.js?v=20261211h";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211g";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211h";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -797,7 +797,7 @@ function weatherSection() {
   return `<h3 style="margin-top:22px">Weather</h3>
     <h3 style="font-size:15px">1. Vue globale du vol</h3>
     <ul class="checks"><li><span class="pill ${live.length ? "tem" : "ok"}">SIGMET</span><div>${live.length ? live.map(s => esc(fmt(s))).join("<br>") + '<div class="det">Position par rapport à la route non calculée.</div>' : "Aucun SIGMET valide pendant le vol" + (sg.length ? `<div class="det">Hors créneau : ${sg.map(s => esc(fmt(s))).join(" ; ")}</div>` : "")}</div></li>
-    <li><span class="pill ${d.windComp && d.windComp.head && d.windComp.kt >= 30 ? "tem" : "ok"}">vent</span><div>Vent moyen sur la route : ${d.windComp ? `<b>${d.windComp.kt} kt ${d.windComp.head ? "de face" : "arrière"}</b> (OFP)` : "non indiqué dans l'OFP"}</div></li>
+    <li><span class="pill ${d.windComp && d.windComp.head && d.windComp.kt >= 50 ? "tem" : "ok"}">vent</span><div>Vent moyen sur la route : ${d.windComp ? `<b>${d.windComp.kt} kt ${d.windComp.head ? "de face" : "arrière"}</b> (OFP)` : "non indiqué dans l'OFP"}</div></li>
     <li><span class="pill manuel">en route</span><div>Givrage / turbulence en route : à lire sur la coupe verticale${S.x?.chartPages?.xsec >= 0 ? "" : " (pas de coupe verticale dans ce dossier)"}</div></li></ul>
     ${S.x?.chartPages?.xsec >= 0 ? `<figure class="dfig"><img class="dchart" data-page="${S.x.chartPages.xsec}" alt="Coupe verticale le long de la route (dossier, page ${S.x.chartPages.xsec + 1})"><figcaption>Coupe verticale le long de la route · dossier p. ${S.x.chartPages.xsec + 1}</figcaption></figure>` : ""}
     ${(S.x?.chartPages?.sigwx || []).length ? `<details class="small"><summary>Cartes TEMSI / SIGWX du dossier (${S.x.chartPages.sigwx.length})</summary>${S.x.chartPages.sigwx.map(k => `<figure class="dfig"><img class="dchart" data-page="${k}" alt="Carte du temps significatif, page ${k + 1}"><figcaption>Dossier p. ${k + 1}</figcaption></figure>`).join("")}</details>` : ""}
