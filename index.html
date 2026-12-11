@@ -148,7 +148,9 @@ import { AIRPORTS } from "./airports.js";
 import { ABM } from "./abm.js";
 import { guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js";
 import { FICHES } from "./fiches.js";
-import { iacGlyphs, iacWords, iacMinima, pickApproach, windRunway } from "./iac.js";
+// iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
+let IAC = null;
+import("./iac.js").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
 import { fillNoteSheet } from "./fill.js";
 import { TEMPLATE_B64 } from "./template.js";
 import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js";
@@ -547,7 +549,7 @@ async function iacFetch(ic) {
     const rwy = /_RWY(\d{2}[LRC]?)/.exec(file)?.[1] || null;
     try {
       const pr = await fetch(siaUrl(`${f.path}Cartes/${ic}/${file}.pdf`)); if (!pr.ok) throw new Error("réponse " + pr.status);
-      const g = await iacGlyphs(pdfjsLib, new Uint8Array(await pr.arrayBuffer())), m = iacMinima(iacWords(g.glyphs), "A");
+      const g = await IAC.iacGlyphs(pdfjsLib, new Uint8Array(await pr.arrayBuffer())), m = IAC.iacMinima(IAC.iacWords(g.glyphs), "A");
       charts.push({ file, rwy, list: m.list || [], err: m.err || null });
     } catch (e) { charts.push({ file, rwy, list: [], err: e.message }); }
   }
@@ -557,7 +559,7 @@ async function iacFetch(ic) {
 }
 if (window.TFORDEC_DEBUG) window.__T = { S, iacLoadAll: (...a) => iacLoadAll(...a), renderView: () => renderView() };
 async function iacLoadAll(force = false) {
-  if (!WXRELAY || !S.d) return;
+  if (!WXRELAY || !S.d || !IAC) return;
   const d = S.d, list = [...new Set([d.dep, d.dest, d.alt1, d.alt2, d.fpl?.talt].filter(ic => ic && /^LF/.test(ic)))].filter(ic => force || !iacCached(ic));
   if (!list.length) return;
   S.iacMsg = `Lecture des cartes d'approche eAIP France (${list.join(", ")})…`; toast(S.iacMsg);
@@ -575,15 +577,15 @@ function targetRunway(ic, role, charts) {
   const gr = role === "destination" ? g?.pages?.landing?.rwy : role === "départ" ? g?.pages?.takeoff?.rwy : role === "dégagement 1" ? guruAlt(S.d, g)?.rwy : null;
   if (gr) { const n = String(gr).replace(/^0(?=\d)/, ""); const hit = rwys.find(r => r.replace(/^0(?=\d)/, "") === n); if (hit) return { rwy: hit, src: "Guru2", rwys }; }
   const w = wxFor(ic), wind = w.m ? (w.m.text.split(/\s+/).find(t => /^(\d{3}|VRB)\d{2,3}(G\d{2,3})?KT$/.test(t)) || null) : null;
-  const wr = windRunway(rwys, wind, r => rwyHeading(AIRPORTS, ic, r)?.hdg ?? null);
+  const wr = IAC.windRunway(rwys, wind, r => rwyHeading(AIRPORTS, ic, r)?.hdg ?? null);
   return { rwy: wr.rwy || rwys[0] || null, src: wr.ambiguous ? `à confirmer (${wr.why})` : `face au vent (${wr.why})`, ambiguous: wr.ambiguous, rwys };
 }
 function minGet(ic, role) {
   const man = minManual(ic); if (man) return man;
-  const c = iacCached(ic); if (!c) return null;
+  const c = IAC ? iacCached(ic) : null; if (!c) return null;
   const t = targetRunway(ic, role, c.charts);
   const notams = S.nb.res.filter(z => z.icao === ic && z.keep).map(z => z.n.e);
-  const p = pickApproach(c.charts, t.rwy, notams);
+  const p = IAC.pickApproach(c.charts, t.rwy, notams);
   if (!p.best) return { auto: true, none: true, rwy: t.rwy, rsrc: t.src, rwys: t.rwys, ambiguous: t.ambiguous, dropped: p.dropped, folder: c.folder, ic, nCharts: c.charts.length };
   return { type: p.best.type, dh: p.best.dh, vis: p.best.vis, auto: true, app: p.best.app, alt: p.best.alt, h: p.best.h, file: p.best.file, raised: p.best.raised,
     rwy: t.rwy, rsrc: t.src, rwys: t.rwys, ambiguous: t.ambiguous, dropped: p.dropped, folder: c.folder, ic };

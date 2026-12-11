@@ -53,6 +53,7 @@ export function parsePPS(pages) {
   d.cont = fuelLine("Contingency", t);
   d.altn1Fuel = fuelLine("Altern\\. 1", t);
   d.altn2Fuel = fuelLine("Altern\\. 2", t);
+  d.altn1Min = fuelTime("Altern\\. 1", t); d.altn2Min = fuelTime("Altern\\. 2", t);
   d.finalRes = fuelLine("Final Reserve", t);
   d.finalResMin = fuelTime("Final Reserve", t);
   d.add = fuelLine("Add\\. Fuel", t);
@@ -919,4 +920,114 @@ export function setImcSite(icao, ap, m, t, a, b) {
   res.parts.unshift(lng === null ? "Piste : longueur inconnue (terrain absent de la base)" : `Piste la plus longue ${lng} m ${lng >= M.rwy ? "≥" : "<"} ${M.rwy} m (OurAirports, non officiel)`);
   if (lng === null && res.status === "ok") res.status = "manuel";
   return res;
+}
+
+// ---------- Accessibilité météo des terrains (OM-A 8.1.3.10 et table 8.1.6.1) ----------
+// éléments d'une suite de groupes : vis (m) ou undefined si non donnée ; ceil (ft), Infinity si aucun BKN/OVC/VV, undefined si nuages non donnés
+export function wxE(tokens) {
+  let vis, ceil, cloud = false; const wx = [];
+  for (const t of tokens) {
+    if (t === "CAVOK") { vis = 10000; cloud = true; continue; }
+    if (vis === undefined && /^\d{4}(NDV)?$/.test(t)) { vis = +t.slice(0, 4); continue; }
+    if (vis === undefined && /^P?\d{1,2}SM$/.test(t)) { vis = Math.round(parseInt(t.replace("P", ""), 10) * 1609); continue; }
+    const c = /^(FEW|SCT|BKN|OVC|VV)(\d{3}|\/\/\/)/.exec(t);
+    if (c) { cloud = true; if (c[1] === "BKN" || c[1] === "OVC" || c[1] === "VV") { const h = c[2] === "///" ? 0 : +c[2] * 100; if (ceil === undefined || h < ceil) ceil = h; } continue; }
+    if (/^(NSC|SKC|CLR|NCD)$/.test(t)) { cloud = true; continue; }
+    if (/^(\+|-|VC)?(MI|BC|PR|DR|BL|SH|TS|FZ|RE)*(DZ|RA|SN|SG|PL|GR|GS|UP|IC|FG|BR|HZ|FU|VA|DU|SA|PY|PO|SQ|FC|SS|DS)+$/.test(t) || /^(\+|-)?TS$/.test(t)) wx.push(t);
+  }
+  if (cloud && ceil === undefined) ceil = Infinity;
+  return { vis, ceil, wx };
+}
+// TEMPO / PROB : un phénomène passager (orage, averses, grains) n'est pas applicable ; brume, brouillard, précipitations continues le sont
+const transient = wx => wx.length > 0 && wx.every(w => /TS|SH|SQ|FC/.test(w));
+// Conditions applicables sur le créneau [a, b] selon la table 8.1.6.1 (visibilité et plafond)
+export function tafApply(text, a, b) {
+  const R = new Date(a);
+  const at = (dd, hh, mm = 0) => { let best = null; for (const dm of [-1, 0, 1]) { const t = Date.UTC(R.getUTCFullYear(), R.getUTCMonth() + dm, +dd, +hh, +mm); if (best === null || Math.abs(t - a) < Math.abs(best - a)) best = t; } return best; };
+  const tk = text.replace(/=\s*$/, "").split(/\s+/);
+  let i = tk.findIndex(t => /^\d{4}\/\d{4}$/.test(t)); if (i < 0) return null;
+  const span = t => { const [x, y] = t.split("/"); return [at(x.slice(0, 2), x.slice(2)), at(y.slice(0, 2), y.slice(2))]; };
+  const [v0, v1] = span(tk[i]);
+  const G = [{ kind: "base", a: v0, b: v1, tok: [] }]; let cur = G[0];
+  for (i = i + 1; i < tk.length; i++) {
+    const t = tk[i]; let m;
+    if (t === "RMK") break;
+    if (/^(TX|TN)/.test(t)) continue;
+    if ((m = /^FM(\d{2})(\d{2})(\d{2})$/.exec(t))) { cur = { kind: "FM", a: at(m[1], m[2], m[3]), b: v1, tok: [] }; G.push(cur); continue; }
+    if (/^(BECMG|TEMPO)$/.test(t) || /^PROB\d{2}$/.test(t)) {
+      let kind = t; if (/^PROB/.test(t) && tk[i + 1] === "TEMPO") { kind = t + " TEMPO"; i++; }
+      const s = /^\d{4}\/\d{4}$/.test(tk[i + 1]) ? span(tk[++i]) : [v0, v1];
+      cur = { kind, a: s[0], b: s[1], tok: [] }; G.push(cur); continue;
+    }
+    cur.tok.push(t);
+  }
+  G.forEach(g => Object.assign(g, wxE(g.tok)));
+  const hhmm = t => new Date(t).toISOString().slice(8, 10) + "/" + new Date(t).toISOString().slice(11, 13) + "h";
+  const lab = g => g.kind === "base" ? "TAF (partie initiale)" : `${g.kind} ${hhmm(g.a)}–${hhmm(g.b)}`;
+  const worse = (n, o) => n !== undefined && (o === undefined || n < o);
+  let wv = { v: Infinity, by: null }, wc = { v: Infinity, by: null };
+  const ignored = new Map();
+  const covered = v0 <= a && v1 >= b;
+  if (Math.max(a, v0) > Math.min(b, v1)) return { none: true, covered: false, ignored: [] };
+  for (let T = Math.max(a, v0); T <= Math.min(b, v1); T += 10 * 6e4) {
+    let st = { vis: G[0].vis, ceil: G[0].ceil ?? Infinity, sv: G[0], sc: G[0] };
+    for (const g of G.slice(1)) {
+      if (g.kind === "FM" && T >= g.a) st = { vis: g.vis ?? st.vis, ceil: g.ceil ?? Infinity, sv: g, sc: g };
+      if (g.kind === "BECMG") {
+        if (g.vis !== undefined && (T >= g.b || (T >= g.a && worse(g.vis, st.vis)))) { st.vis = g.vis; st.sv = g; }
+        if (g.ceil !== undefined && (T >= g.b || (T >= g.a && worse(g.ceil, st.ceil)))) { st.ceil = g.ceil; st.sc = g; }
+      }
+    }
+    let vis = st.vis, ceil = st.ceil, sv = st.sv, sc = st.sc;
+    for (const g of G) {
+      if (!/TEMPO|PROB/.test(g.kind) || T < g.a || T >= g.b) continue;
+      const det = worse(g.vis, vis) || worse(g.ceil, ceil);
+      if (!det) continue;
+      const apply = !/PROB\d{2} TEMPO/.test(g.kind) && !transient(g.wx);
+      if (!apply) { ignored.set(lab(g), /PROB\d{2} TEMPO/.test(g.kind) ? "PROB TEMPO : dégradation pouvant être ignorée" : "phénomène passager (orage, averses) : non applicable"); continue; }
+      if (worse(g.vis, vis)) { vis = g.vis; sv = g; }
+      if (worse(g.ceil, ceil)) { ceil = g.ceil; sc = g; }
+    }
+    if (vis !== undefined && vis < wv.v) wv = { v: vis, by: lab(sv) };
+    if (ceil < wc.v) wc = { v: ceil, by: lab(sc) };
+  }
+  return { vis: wv.v, visBy: wv.by, ceil: wc.v, ceilBy: wc.by, covered, ignored: [...ignored].map(([k, v]) => `${k} (${v})`) };
+}
+// Minima saisis par la pilote pour un terrain : type d'approche, DA/MDA H (ft), RVR/VIS (m)
+export const APPROACH = {
+  B: { lab: "Type B (ILS CAT I, LPV, DH < 250 ft)", ceil: 200, vis: 550, typeA: false },
+  A3: { lab: "3D Type A (système ≤ 200 ft)", ceil: 200, vis: 800, typeA: true },
+  A2: { lab: "2 approches Type A ou plus, moyens séparés", ceil: 200, vis: 1000, typeA: true },
+  A: { lab: "Autre Type A (LNAV, VOR, LOC, NDB)", ceil: 400, vis: 1500, typeA: true },
+  C: { lab: "Circling", ceil: 400, vis: 1500, typeA: true }
+};
+// requis : minima d'atterrissage (départ, destination, TALT) ou minima de planification (dégagements, table 8.1.3.10.4, vol ≤ 6 h)
+export function requiredMinima(mn, role) {
+  const ap = APPROACH[mn?.type]; if (!ap || !Number.isFinite(mn.dh) || !Number.isFinite(mn.vis)) return null;
+  const alt = /^dégagement [12]$/.test(role);
+  return alt ? { ceil: mn.dh + ap.ceil, vis: mn.vis + ap.vis, rule: "minima de planification (OM-A 8.1.3.10.4)" }
+    : { ceil: ap.typeA ? mn.dh : null, vis: mn.vis, rule: "minima d'atterrissage (OM-A 8.1.3.10." + (role === "départ" || role === "dégagement décollage" ? "2" : "3") + ")" };
+}
+// verdict pour un terrain : m, t = METAR / TAF {text, time} ; mObsMs = heure d'observation du METAR (ms)
+export function accessVerdict(m, t, mObsMs, a, b, req) {
+  const f = v => v === Infinity ? "aucun" : v + " ft", fv = v => v === Infinity || v >= 9999 ? "≥ 10 km" : v + " m";
+  const out = { status: "ok", lines: [] };
+  const below = (vis, ceil) => req && ((vis !== undefined && vis < req.vis) || (req.ceil !== null && ceil !== undefined && ceil < req.ceil));
+  if (!t && !m) return { status: "alerte", nomet: true, lines: ["Aucun METAR ni TAF : pas d'information météo"] };
+  if (t) {
+    const r = tafApply(t.text, a, b);
+    if (!r || !r.covered) { out.status = "manuel"; out.lines.push("Le TAF ne couvre pas tout le créneau"); }
+    if (r && !r.none) {
+      out.lines.push(`TAF applicable : visi mini ${fv(r.vis)}${r.visBy && r.vis !== Infinity ? " (" + r.visBy + ")" : ""}, plafond mini ${f(r.ceil)}${r.ceilBy && r.ceil !== Infinity ? " (" + r.ceilBy + ")" : ""}`);
+      if (below(r.vis === Infinity ? undefined : r.vis, r.ceil)) out.status = "alerte";
+      if (r.ignored.length) out.lines.push("Non retenu : " + r.ignored.join(" ; "));
+    }
+  } else { out.status = "manuel"; out.lines.push("Pas de TAF : verdict sur le seul METAR"); }
+  if (m && mObsMs >= a - 36e5 && mObsMs <= b) {
+    const e = wxE(m.text.split(/\s+/).slice(2));
+    out.lines.push(`METAR (dans le créneau) : visi ${e.vis === undefined ? "n/d" : fv(e.vis)}, plafond ${f(e.ceil ?? Infinity)}`);
+    if (below(e.vis, e.ceil)) out.status = "alerte";
+  }
+  if (!req) { if (out.status !== "alerte") out.status = "manuel"; out.noMin = true; }
+  return out;
 }
