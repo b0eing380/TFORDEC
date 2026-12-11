@@ -148,23 +148,23 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261211k"></script>
+<script src="config.js?v=20261211l"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261211k";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211k";
-import { AIRPORTS } from "./airports.js?v=20261211k";
-import { ABM } from "./abm.js?v=20261211k";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211k";
-import { FICHES } from "./fiches.js?v=20261211k";
+import { pdfPagesText } from "./text.js?v=20261211l";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211l";
+import { AIRPORTS } from "./airports.js?v=20261211l";
+import { ABM } from "./abm.js?v=20261211l";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211l";
+import { FICHES } from "./fiches.js?v=20261211l";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261211k").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261211k";
-import { TEMPLATE_B64 } from "./template.js?v=20261211k";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211k";
-import * as pdfjsLib from "./pdfjs.js?v=20261211k";
+import("./iac.js?v=20261211l").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261211l";
+import { TEMPLATE_B64 } from "./template.js?v=20261211l";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211l";
+import * as pdfjsLib from "./pdfjs.js?v=20261211l";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211k";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211l";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -795,7 +795,14 @@ function weatherSection() {
   const adRow = a => `<li><span class="pill manuel">${adqLab() === "SETOPS" ? "SETOPS" : "adéquat"}</span><div><b>${esc(a.icao)}</b>${wxLine(a.icao)}${notesOf(a.icao, a.role)}</div></li>`;
   const si = setImcSites(), siLab = { ok: "accessible", alerte: "sous minima", manuel: "à vérifier" };
   const siDoubt = si.list.filter(r => r.status !== "ok"), siOk = si.list.filter(r => r.status === "ok");
-  const siRows = siDoubt.map(r => `<li><span class="pill ${r.status}">${siLab[r.status]}</span><div><b>${esc(r.icao)}</b> · SET-IMC <small style="color:var(--mute)">${z(si.a)}–${z(si.b)}</small>${wxLine(r.icao)}${r.parts.map(t => `<div class="det">${esc(t)}</div>`).join("")}</div></li>`).join("");
+  // sous les minima : une ligne chacun ; à vérifier : un seul point, terrains regroupés par motif
+  const why = r => r.parts.some(t => /Pas de TAF ni de METAR/.test(t)) ? "pas de TAF ni de METAR (ForeFlight « Daily » : 1200 m / 300 ft)"
+    : r.parts.some(t => /ne couvrant pas/.test(t)) ? "TAF ne couvrant pas l'heure du vol" : r.parts.some(t => /longueur inconnue/.test(t)) ? "longueur de piste inconnue"
+    : r.parts.some(t => /TEMPO|PROB/.test(t)) ? "TEMPO / PROB sous les minima" : "à vérifier";
+  const siBadR = siDoubt.filter(r => r.status === "alerte"), siMan = siDoubt.filter(r => r.status !== "alerte"), byWhy = {};
+  siMan.forEach(r => (byWhy[why(r)] = byWhy[why(r)] || []).push(r.icao));
+  const siRows = siBadR.map(r => `<li><span class="pill alerte">sous minima</span><div><b>${esc(r.icao)}</b> · SET-IMC <small style="color:var(--mute)">${z(si.a)}–${z(si.b)}</small>${wxLine(r.icao)}${r.parts.map(t => `<div class="det">${esc(t)}</div>`).join("")}</div></li>`).join("")
+    + (siMan.length ? `<li><span class="pill manuel">à vérifier</span><div>${Object.entries(byWhy).map(([k, l]) => `<div><b>${esc(l.join(", "))}</b> <span class="det">: ${esc(k)}</span></div>`).join("")}</div></li>` : "");
   return `<h3 style="margin-top:22px">Weather</h3>
     <h3 style="font-size:15px">1. Vue globale du vol</h3>
     ${(() => { const SB = sigmetBrief(d, S.x, AIRPORTS), th = SB.filter(z => z.threat), rest = SB.filter(z => !z.threat);
