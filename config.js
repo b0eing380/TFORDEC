@@ -1,6 +1,10 @@
-// Jeton public Mapbox RESTREINT à l'adresse du site (account.mapbox.com > Tokens > Create a token > URL restrictions).
-// Colle-le entre les guillemets. Laisse vide pour désactiver les vues satellite.
+// Réglages de TFORDEC (version GitHub).
+
+// Météo : adresse du relais Cloudflare.
+window.TFORDEC_WX_RELAY = "https://tfordec-meteo.anne-labbe3.workers.dev";
+
+// Vues satellite : jeton public Mapbox RESTREINT à l'adresse du site (vide = désactivé).
 window.TFORDEC_MAPBOX = "";
 
-// Météo automatique (facultatif) : clé gratuite CheckWX (checkwxapi.com, sans carte bancaire), à coller entre les guillemets.
+// Météo, autre source facultative : clé CheckWX (utilisée seulement si le relais est vide).
 window.TFORDEC_CHECKWX = "";
