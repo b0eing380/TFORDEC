@@ -1,0 +1,145 @@
+// Lecture des cartes IAC du SIA (France) : texte décodé depuis la liste d'opérations pdf.js.
+// Les polices des cartes SIA n'ont pas de table Unicode ; leurs glyphes s'appellent « MTnn » (nn = code du caractère).
+export async function iacGlyphs(pdfjsLib, data) {
+  const pdf = await pdfjsLib.getDocument({ data, fontExtraProperties: true, verbosity: 0 }).promise;
+  const pg = await pdf.getPage(1), vp = pg.getViewport({ scale: 1 }), O = pdfjsLib.OPS;
+  const ol = await pg.getOperatorList();
+  const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
+  let ctm = [1, 0, 0, 1, 0, 0]; const stack = [];
+  let ts = { font: null, size: 1, tc: 0, tw: 0, th: 1, tl: 0, rise: 0 }, tm = [1, 0, 0, 1, 0, 0], tlm = [1, 0, 0, 1, 0, 0];
+  const out = [];
+  const dec = (font, code, uni) => { const n = font?.differences?.[code]; const m = /^MT(\d+)$/.exec(n || ""); return m ? String.fromCharCode(+m[1]) : (uni || ""); };
+  const show = glyphs => {
+    const font = ts.font ? pg.commonObjs.get(ts.font) : null;
+    for (const g of glyphs) {
+      if (typeof g === "number") { tm = mul([1, 0, 0, 1, -g / 1000 * ts.size * ts.th, 0], tm); continue; }
+      if (!g) continue;
+      const trm = mul(mul([ts.size * ts.th, 0, 0, ts.size, 0, ts.rise], tm), ctm);
+      const ch = dec(font, g.originalCharCode, g.unicode);
+      const w = (g.width || 0) / 1000 * ts.size;
+      out.push({ ch, x: trm[4], y: vp.height - trm[5], h: Math.hypot(trm[2], trm[3]), rot: Math.abs(trm[1]) > 1e-3 || trm[0] < 0, w: w * Math.hypot(trm[0], trm[1]) / ts.size || 0 });
+      const adv = (w + ts.tc + (g.isSpace ? ts.tw : 0)) * ts.th;
+      tm = mul([1, 0, 0, 1, adv, 0], tm);
+    }
+  };
+  for (let i = 0; i < ol.fnArray.length; i++) {
+    const fn = ol.fnArray[i], a = ol.argsArray[i];
+    switch (fn) {
+      case O.save: stack.push({ ctm, ts: { ...ts } }); break;
+      case O.restore: { const s = stack.pop(); if (s) { ctm = s.ctm; ts = s.ts; } break; }
+      case O.transform: ctm = mul(a.length === 6 ? [...a] : Array.from(a[0]), ctm); break;
+      case O.paintFormXObjectBegin: stack.push({ ctm, ts: { ...ts } }); if (a[0]) ctm = mul(Array.from(a[0]), ctm); break;
+      case O.paintFormXObjectEnd: { const s = stack.pop(); if (s) { ctm = s.ctm; ts = s.ts; } break; }
+      case O.beginText: tm = [1, 0, 0, 1, 0, 0]; tlm = [1, 0, 0, 1, 0, 0]; break;
+      case O.setFont: ts.font = a[0]; ts.size = a[1]; break;
+      case O.setCharSpacing: ts.tc = a[0]; break;
+      case O.setWordSpacing: ts.tw = a[0]; break;
+      case O.setHScale: ts.th = a[0] / 100; break;
+      case O.setLeading: ts.tl = a[0]; break;
+      case O.setTextRise: ts.rise = a[0]; break;
+      case O.setTextMatrix: { const m = a.length === 6 ? [...a] : Array.from(a[0]); tm = m; tlm = [...m]; break; }
+      case O.moveText: tlm = mul([1, 0, 0, 1, a[0], a[1]], tlm); tm = [...tlm]; break;
+      case O.setLeadingMoveText: ts.tl = -a[1]; tlm = mul([1, 0, 0, 1, a[0], a[1]], tlm); tm = [...tlm]; break;
+      case O.nextLine: tlm = mul([1, 0, 0, 1, 0, -ts.tl], tlm); tm = [...tlm]; break;
+      case O.showText: show(a[0]); break;
+      case O.showSpacedText: show(a[0]); break;
+      case O.nextLineShowText: tlm = mul([1, 0, 0, 1, 0, -ts.tl], tlm); tm = [...tlm]; show(a[0]); break;
+      case O.nextLineSetSpacingShowText: ts.tw = a[0]; ts.tc = a[1]; tlm = mul([1, 0, 0, 1, 0, -ts.tl], tlm); tm = [...tlm]; show(a[2]); break;
+    }
+  }
+  return { glyphs: out, width: vp.width, height: vp.height };
+}
+// regroupe les caractères en mots (même ligne, espacement < 1/3 de hauteur), en supprimant les doublons du gras simulé
+export function iacWords(glyphs) {
+  const seen = new Set(), G = glyphs.filter(g => !g.rot && g.ch.trim()).filter(g => { const k = g.ch + Math.round(g.x * 2) + "|" + Math.round(g.y * 2); if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => Math.round(a.y * 2) - Math.round(b.y * 2) || a.x - b.x);
+  const words = []; let cur = null;
+  for (const g of G) {
+    if (cur && Math.abs(g.y - cur.y) < 1 && g.x - cur.x1 < Math.max(1.2, g.h * 0.3) && g.x >= cur.x1 - 0.8) { cur.s += g.ch; cur.x1 = g.x + g.w; }
+    else { cur = { s: g.ch, x: g.x, x1: g.x + g.w, y: g.y, h: g.h }; words.push(cur); }
+  }
+  return words;
+}
+// Tableau « MNM AD » d'une carte IAC : minima publiés pour une catégorie d'avion (PC-12 = A, OM-B)
+const GROUP = /^(ILS|LOC|LOC\/DME|LPV|LNAV-VNAV|LNAV\/VNAV|LNAV|MVL\/Circling|MVL|VOR|VOR\/DME|NDB|NDB\/DME|DME|SRA|PAR|GLS|RNP|RNAV)/;
+const VAL = /^(\d{3,5})(\((\d{2,5})\))?$/;
+export function iacMinima(words, cat = "A") {
+  const mnm = words.find(w => /^MNMAD/.test(w.s)); if (!mnm) return { err: "tableau MNM AD introuvable" };
+  const hdr = words.filter(w => /^(M?DA\(H\)|RVR|VIS)$/.test(w.s) && w.y > mnm.y && w.y < mnm.y + 60);
+  if (!hdr.length) return { err: "en-têtes du tableau introuvables" };
+  const hy = Math.max(...hdr.map(w => w.y));
+  // colonnes : DA(H) / MDA(H) / RVR / VIS de la ligne d'en-tête, plus les colonnes OCH (sur une ou plusieurs lignes) pour y ranger leurs valeurs
+  const och = words.filter(w => w.s === "OCH" && w.y > mnm.y && w.y < hy + 3);
+  const cols = [...hdr.filter(w => Math.abs(w.y - hy) < 3), ...och].sort((a, b) => a.x - b.x);
+  const right = Math.max(...cols.map(c => c.x1)) + 12;
+  const groups = words.filter(w => GROUP.test(w.s) && w.y > mnm.y + 3 && w.y < hy - 3 && w.x < right).sort((a, b) => a.x - b.x);
+  const rows = words.filter(w => /^(A|B|C|D|D\/DL|DL)$/.test(w.s) && w.y > hy && w.y < hy + 60 && w.x < mnm.x + 12).sort((a, b) => a.y - b.y);
+  const row = rows.find(r => r.s === cat); if (!row || !groups.length) return { err: "ligne de catégorie ou groupes introuvables" };
+  const yTop = rows[0].y - 3, yBot = rows.at(-1).y + 3;
+  const vals = words.filter(w => VAL.test(w.s) && w.y > yTop && w.y < yBot && w.x1 < right + 4);
+  const cx = w => (w.x + w.x1) / 2;
+  // une colonne = un en-tête ; une valeur appartient à la colonne dont l'en-tête est le plus proche horizontalement
+  const colOf = v => cols.reduce((b, c) => Math.abs(cx(c) - cx(v)) < Math.abs(cx(b) - cx(v)) ? c : b, cols[0]);
+  const cell = c => {
+    const inCol = vals.filter(v => colOf(v) === c && Math.abs(cx(c) - cx(v)) < 22);
+    const here = inCol.find(v => Math.abs(v.y - row.y) < 2.5);
+    if (here) return { v: here, merged: false };
+    // cellule fusionnée sur plusieurs catégories : une seule valeur, placée entre les lignes
+    const others = inCol.filter(v => !rows.some(r => Math.abs(v.y - r.y) < 2.5));
+    return others.length === 1 ? { v: others[0], merged: true } : null;
+  };
+  const grpOf = c => groups.reduce((b, g) => Math.abs(cx(g) - cx(c)) < Math.abs(cx(b) - cx(c)) ? g : b, groups[0]);
+  const out = [];
+  for (let i = 0; i < cols.length; i++) {
+    const c = cols[i]; if (!/DA\(H\)/.test(c.s)) continue;
+    const nxt = cols[i + 1] && /^(RVR|VIS)$/.test(cols[i + 1].s) ? cols[i + 1] : null;   // l'OCH n'est pas une RVR
+    const a = cell(c), b = nxt ? cell(nxt) : null, g = grpOf(c);
+    if (!a) continue;
+    const m = VAL.exec(a.v.s), r = b ? VAL.exec(b.v.s) : null;
+    out.push({ app: g.s.replace(/^MVL.*/, "Circling"), mda: /^MDA/.test(c.s), alt: +m[1], h: m[3] ? +m[3] : null, vis: r ? +r[1] : null, visKind: nxt?.s || null });
+  }
+  return { cat, list: out };
+}
+
+// ---------- Choix de l'approche et minima retenus (OM-A 8.1.3.7) ----------
+const SYSMIN = { ILS: 200, GLS: 200, PAR: 200, LPV: 200, "LNAV-VNAV": 250, "LNAV/VNAV": 250, LNAV: 250, RNP: 250, RNAV: 250, LOC: 250, "LOC/DME": 250, "VOR/DME": 250, SRA: 250, VOR: 300, "NDB/DME": 300, NDB: 350, DME: 300, Circling: 400 };
+const THREE_D = /^(ILS|GLS|PAR|LPV|LNAV-VNAV|LNAV\/VNAV)$/;
+// type de la table de planification 8.1.3.10.4 : B (DH < 250 ft), A3 (3D type A), A (2D), C (circling)
+export function omType(app, dh) { if (app === "Circling") return "C"; if (THREE_D.test(app)) return dh < 250 ? "B" : "A3"; return "A"; }
+const KEY = { ILS: /\b(ILS|GP|GLIDE ?PATH|LLZ|LOC)\b/, GLS: /\bGLS\b/, LOC: /\b(LOC|LLZ)\b/, "LOC/DME": /\b(LOC|LLZ)\b/,
+  LPV: /\b(RNP|RNAV|GNSS|LPV|EGNOS|SBAS)\b/, "LNAV-VNAV": /\b(RNP|RNAV|GNSS|LNAV|BARO)\b/, LNAV: /\b(RNP|RNAV|GNSS|LNAV)\b/,
+  VOR: /\bVOR\b/, "VOR/DME": /\bVOR\b/, NDB: /\bNDB\b/, "NDB/DME": /\bNDB\b/ };
+const OUT = /\b(U\/S|NOT AVBL|UNSERVICEABLE|OUT OF SERVICE|WITHDRAWN|SUSPENDED|NOT AVAILABLE|UNUSABLE)\b/;
+// charts : [{file, rwy, list}] ; rwy : piste visée ; notams : textes E) retenus pour ce terrain
+export function pickApproach(charts, rwy, notams = []) {
+  const norm = r => String(r || "").replace(/^0(?=\d)/, "").toUpperCase(), R = norm(rwy);
+  const cand = [], dropped = [];
+  for (const c of charts) {
+    if (norm(c.rwy) !== R) continue;
+    for (const a of c.list || []) {
+      if (a.vis === null || a.h === null) continue;
+      const dh = Math.max(a.h, SYSMIN[a.app] ?? 250);
+      const k = KEY[a.app];
+      const hit = t => /^LOC/.test(a.app) ? (/\b(LOC|LLZ)\b/.test(t) || (/\bILS\b/.test(t) && !/\b(GP|GLIDE ?PATH)\b/.test(t))) : k.test(t);
+      const n = k ? notams.find(t => hit(t) && OUT.test(t) && (new RegExp(`RWY ?0?${R}\\b`).test(t) || !/RWY ?\d/.test(t))) : null;
+      if (n) { dropped.push({ app: a.app, file: c.file, why: n.slice(0, 120) }); continue; }
+      const raised = notams.find(t => /MINIMA|OCA|OCH|MDA|DA\b/.test(t) && (new RegExp(`RWY ?0?${R}\\b`).test(t)));
+      cand.push({ app: a.app, file: c.file, alt: a.alt, h: a.h, dh, vis: a.vis, type: omType(a.app, dh), raised: raised ? raised.slice(0, 120) : null });
+    }
+  }
+  // minima les plus bas : hauteur d'abord, puis visibilité ; l'approche indirecte seulement si rien d'autre
+  const straight = cand.filter(c => c.app !== "Circling"), pool = straight.length ? straight : cand;
+  pool.sort((a, b) => a.dh - b.dh || a.vis - b.vis);
+  return { best: pool[0] || null, all: cand, dropped };
+}
+// piste face au vent parmi celles qui ont une carte ; ambigu si vent < 5 kt, variable, ou deux pistes à moins de 3 kt d'écart
+export function windRunway(rwys, wind, hdgOf) {
+  const m = /^(\d{3}|VRB)(\d{2,3})(G\d{2,3})?KT$/.exec(wind || "");
+  if (!m) return { rwy: null, ambiguous: true, why: "vent inconnu" };
+  const spd = +m[2];
+  if (m[1] === "VRB" || spd < 5) return { rwy: null, ambiguous: true, why: m[1] === "VRB" ? "vent variable" : `vent faible (${spd} kt)` };
+  const sc = rwys.map(r => { const h = hdgOf(r); return { r, head: h === null ? null : spd * Math.cos(((+m[1] - h + 540) % 360 - 180) * Math.PI / 180) }; }).filter(x => x.head !== null).sort((a, b) => b.head - a.head);
+  if (!sc.length) return { rwy: null, ambiguous: true, why: "cap de piste inconnu" };
+  if (sc.length > 1 && sc[0].head - sc[1].head < 3) return { rwy: sc[0].r, ambiguous: true, why: "vent travers, deux pistes possibles" };
+  return { rwy: sc[0].r, ambiguous: false, why: `vent ${m[1]}°/${spd} kt` };
+}
