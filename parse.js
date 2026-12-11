@@ -436,8 +436,10 @@ export function parseExtras(pages, raws, flows) {
   x.sigmets = [];
   if (m) for (const s of m[1].split(/(?=\b\w{4} SIGMET \S+ VALID)/)) {
     const h = /(\w{4}) SIGMET (\S+) VALID\s+(\d{6}\/\d{6})/.exec(s); if (!h) continue;
-    const ph = [...s.matchAll(/\b(SEV TURB|SEV ICE(?: \(FZRA\))?|SEV MTW|EMBD TSGR|OBSC TSGR|FRQ TSGR|SQL TSGR|EMBD TS|OBSC TS|FRQ TS|SQL TS|HVY DS|HVY SS|RDOACT CLD|VA ERUPTION|VA CLD|TC)\b/g)].map(p => p[1]);
-    const lv = /\b(SFC|FL\d{3}|\d+FT)\/((?:FL)?\d{3}|\d+FT)\b/.exec(s) || /\b(?:TOP|TOP ABV|ABV) (FL\d{3})\b/.exec(s);
+    // texte du SIGMET sur une ligne (les phénomènes sont souvent coupés en fin de ligne : « SEV\nTURB »)
+    const one = s.replace(/\s+/g, " ");
+    const ph = [...one.matchAll(/\b((?:SEV|MOD) (?:TURB|ICE(?: \(FZRA\))?|MTW)|(?:EMBD|OBSC|FRQ|SQL|ISOL|OCNL) (?:TSGR|TS|CB|TCU)|HVY (?:DS|SS|GR)|RDOACT CLD|VA ERUPTION|VA CLD|VA|TC [A-Z]+|TC|MT OBSC|SFC (?:WSPD|VIS)|(?:BKN|OVC) CLD)\b/g)].map(p => p[1]);
+    const lv = /\b(SFC|FL\d{3}|\d+FT|\d+M)\/((?:FL)?\d{3}|\d+FT|\d+M)\b/.exec(one) || /\b(?:TOP ABV|TOP|ABV) (FL\d{3})\b/.exec(one) || /\b(?:BLW) (FL\d{3})\b/.exec(one);
     const txt = s.replace(/\s+/g, " ").trim();
     const name = (/\b\w{4} ([A-Z' -]+?) (?:FIR|UIR|FIR\/UIR|CTA)\b/.exec(txt) || [])[1] || null;
     const mov = /\bMOV ([NSEW]{1,3}) (\d+) ?(KT|KMH)\b/.exec(txt), stnr = /\bSTNR\b/.test(txt);
@@ -1158,6 +1160,10 @@ export function fplItems(fpl) {
 const PHEN = { "SEV TURB": "turbulence forte", "SEV ICE": "givrage fort", "SEV ICE (FZRA)": "givrage fort (pluie verglaçante)", "SEV MTW": "onde orographique forte",
   "EMBD TS": "orages noyés dans la masse", "OBSC TS": "orages masqués", "FRQ TS": "orages fréquents", "SQL TS": "ligne de grains orageuse",
   "EMBD TSGR": "orages noyés avec grêle", "OBSC TSGR": "orages masqués avec grêle", "FRQ TSGR": "orages fréquents avec grêle", "SQL TSGR": "ligne de grains orageuse avec grêle",
+  "MOD TURB": "turbulence modérée", "MOD ICE": "givrage modéré", "MOD MTW": "onde orographique modérée",
+  "EMBD CB": "CB noyés", "OBSC CB": "CB masqués", "FRQ CB": "CB fréquents", "ISOL CB": "CB isolés", "OCNL CB": "CB occasionnels", "ISOL TCU": "TCU isolés", "OCNL TCU": "TCU occasionnels", "FRQ TCU": "TCU fréquents",
+  "ISOL TS": "orages isolés", "OCNL TS": "orages occasionnels", "ISOL TSGR": "orages isolés avec grêle", "OCNL TSGR": "orages occasionnels avec grêle", "HVY GR": "forte grêle",
+  "MT OBSC": "relief masqué", "SFC WSPD": "vent fort en surface", "SFC VIS": "visibilité réduite en surface", "BKN CLD": "nuages bas fragmentés", "OVC CLD": "nuages bas couvrants", VA: "cendres volcaniques",
   "HVY DS": "forte tempête de poussière", "HVY SS": "forte tempête de sable", "RDOACT CLD": "nuage radioactif", "VA ERUPTION": "éruption volcanique", "VA CLD": "nuage de cendres volcaniques", TC: "cyclone tropical" };
 export function sigmetBrief(d, x, AIRPORTS) {
   const { sg } = sigmetsInFlight(d, x), firs = new Set(x.routeFirs || []), A = AIRPORTS[d.dep], B = AIRPORTS[d.dest];
@@ -1181,7 +1187,7 @@ export function sigmetBrief(d, x, AIRPORTS) {
     const threat = g.live && inFir && cross !== false && onLvl !== "au-dessus de ta croisière";
     const [a, b] = g.valid.split("/");
     return { threat, live: g.live,
-      line: `${g.phen.map(p => PHEN[p] || p).join(", ") || "phénomène non reconnu"} · ${L.txt} · ${g.kinds.size ? [...g.kinds].join(" et ") + " · " : ""}FIR ${[...new Set(g.names.length ? g.names : g.firs)].join(", ")} · ${hh(a)}–${hh(b)}${g.mov ? " · " + g.mov : ""}${g.chg ? ", " + g.chg : ""}`,
+      line: `${g.phen.map(p => PHEN[p] || (/^TC /.test(p) ? "cyclone tropical " + p.slice(3) : p)).join(", ") || "phénomène non reconnu (voir le texte brut)"} · ${L.txt} · ${g.kinds.size ? [...g.kinds].join(" et ") + " · " : ""}FIR ${[...new Set(g.names.length ? g.names : g.firs)].join(", ")} · ${hh(a)}–${hh(b)}${g.mov ? " · " + g.mov : ""}${g.chg ? ", " + g.chg : ""}`,
       verdict: `${g.live ? "pendant le vol" : "hors créneau du vol"} · ${where}${onLvl ? " · " + onLvl : ""}`, raws: g.raws };
   });
 }

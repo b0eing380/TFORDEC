@@ -148,23 +148,23 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261211j"></script>
+<script src="config.js?v=20261211k"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261211j";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211j";
-import { AIRPORTS } from "./airports.js?v=20261211j";
-import { ABM } from "./abm.js?v=20261211j";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211j";
-import { FICHES } from "./fiches.js?v=20261211j";
+import { pdfPagesText } from "./text.js?v=20261211k";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211k";
+import { AIRPORTS } from "./airports.js?v=20261211k";
+import { ABM } from "./abm.js?v=20261211k";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211k";
+import { FICHES } from "./fiches.js?v=20261211k";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261211j").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261211j";
-import { TEMPLATE_B64 } from "./template.js?v=20261211j";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211j";
-import * as pdfjsLib from "./pdfjs.js?v=20261211j";
+import("./iac.js?v=20261211k").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261211k";
+import { TEMPLATE_B64 } from "./template.js?v=20261211k";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211k";
+import * as pdfjsLib from "./pdfjs.js?v=20261211k";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211j";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211k";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
