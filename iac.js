@@ -118,13 +118,13 @@ export function pickApproach(charts, rwy, notams = []) {
     if (norm(c.rwy) !== R) continue;
     for (const a of c.list || []) {
       if (a.vis === null || a.h === null) continue;
-      const dh = Math.max(a.h, SYSMIN[a.app] ?? 250);
+      const dh = Math.max(a.h, SYSMIN[a.app] ?? 250, a.dh || 0);
       const k = KEY[a.app];
       const hit = t => /^LOC/.test(a.app) ? (/\b(LOC|LLZ)\b/.test(t) || (/\bILS\b/.test(t) && !/\b(GP|GLIDE ?PATH)\b/.test(t))) : k.test(t);
       const n = k ? notams.find(t => hit(t) && OUT.test(t) && (new RegExp(`RWY ?0?${R}\\b`).test(t) || !/RWY ?\d/.test(t))) : null;
       if (n) { dropped.push({ app: a.app, file: c.file, why: n.slice(0, 120) }); continue; }
       const raised = notams.find(t => /MINIMA|OCA|OCH|MDA|DA\b/.test(t) && (new RegExp(`RWY ?0?${R}\\b`).test(t)));
-      cand.push({ app: a.app, file: c.file, alt: a.alt, h: a.h, dh, vis: a.vis, type: omType(a.app, dh), raised: raised ? raised.slice(0, 120) : null });
+      cand.push({ app: a.app, file: c.file, src: c.src || "eAIP", alt: a.alt, h: a.h, dh, vis: a.vis, why: a.why, check: a.check, name: a.name, type: omType(a.app, dh), raised: raised ? raised.slice(0, 120) : null });
     }
   }
   // minima les plus bas : hauteur d'abord, puis visibilité ; l'approche indirecte seulement si rien d'autre
@@ -198,4 +198,59 @@ export function aipRunways(html0, ic) {
     pairs.push({ le: lo, he: hi });
   }
   return pairs.length ? pairs : null;
+}
+
+// ---------- Allemagne : jeux de données AIXM de la DFS (de-data.js) → minima cat. A selon l'OM-A ----------
+// OM-A 8.1.3.3 Table 8 : classe de balisage d'approche
+export function alsClass(e) {
+  const a = e?.als;
+  if (!a) return { cls: "NALS", why: "aucune rampe d'approche dans les données DFS" };
+  const [type, len, int] = a, hi = /LIH/.test(int || "");
+  if (len !== null && len !== undefined) {
+    if (len >= 720 && hi) return { cls: "FALS", why: `rampe ${type} ${len} m HI` };
+    if (len >= 420 && hi) return { cls: "IALS", why: `rampe ${type} ${len} m HI` };
+    if (len >= 210) return { cls: "BALS", why: `rampe ${type} ${len} m` };
+    return { cls: "NALS", why: `rampe ${type} ${len} m (< 210 m)` };
+  }
+  if (type === "ALSAF" && hi) return { cls: "FALS", why: "rampe ALSAF HI (rampe complète), longueur non publiée : à vérifier", check: true };
+  return { cls: "NALS", why: `rampe ${type || "?"} de longueur non publiée : NALS retenu par prudence`, check: true };
+}
+// OM-A Table 14 : RVR selon DH/MDH et classe de balisage
+const T14 = [[210, 550, 750, 1000, 1200], [220, 550, 800, 1000, 1200], [230, 550, 800, 1000, 1200], [240, 550, 800, 1000, 1200], [250, 550, 800, 1000, 1300],
+  [260, 600, 800, 1100, 1300], [280, 600, 900, 1100, 1300], [300, 650, 900, 1200, 1300], [320, 700, 1000, 1200, 1400], [340, 800, 1100, 1300, 1500],
+  [360, 900, 1200, 1400, 1600], [380, 1000, 1300, 1500, 1700], [400, 1100, 1400, 1600, 1800], [420, 1200, 1500, 1700, 1900], [440, 1300, 1600, 1800, 2000],
+  [460, 1400, 1700, 1900, 2100], [480, 1500, 1800, 2000, 2200], [500, 1500, 1800, 2000, 2300], [520, 1600, 1900, 2100, 2400], [540, 1700, 2000, 2200, 2400],
+  [560, 1800, 2100, 2300, 2400], [580, 1900, 2200, 2400, 2400], [600, 2000, 2300, 2400, 2400], [620, 2100, 2400, 2400, 2400], [640, 2200, 2400, 2400, 2400],
+  [660, 2300, 2400, 2400, 2400]];
+export function table14(dh, cls) {
+  const k = { FALS: 1, IALS: 2, BALS: 3, NALS: 4 }[cls];
+  const row = T14.find(r => Math.ceil(dh) <= r[0]);
+  return row ? row[k] : 2400;
+}
+const DE3D = /^(ILS|LPV|LNAV-VNAV)$/;
+// e : entrée DE (app, alt, h, off, via) ; end : sens de piste DE ; elev : altitude terrain ; list : toutes les entrées de la piste
+export function deMinima(e, end, elev, list = []) {
+  const why = [];
+  if (e.app === "Circling") {
+    const prev = list.filter(x => x.app === e.via).map(x => deMinima(x, end, elev).dh)[0] || 0;
+    const dh = Math.max(e.h, SYSMIN.Circling, prev);   // OM-A 8.1.3.8.1 : OCH, Table 16 (cat. A 400 ft), DH/MDH de l'approche initiale
+    why.push(`MDH = max(OCH ${e.h}, Table 16 : 400${prev ? `, approche ${e.via} ${prev}` : ""}) ; VIS Table 16 cat. A 1500 m`);
+    return { app: "Circling", alt: e.alt, h: e.h, dh, vis: 1500, why };
+  }
+  const pa = /^ILS_PRECISION/.test(end?.pa || "");
+  const dh = Math.max(e.h, SYSMIN[e.app] ?? 250, pa ? 200 : 250);   // OM-A 8.1.3.7.1 (Tables 12 et 13)
+  const L = alsClass(end), t131 = pa ? 550 : 750, t14 = table14(dh, L.cls);
+  const off = e.off ?? 99, t15 = DE3D.test(e.app) ? (off <= 15 ? 0 : 800) : (off <= 15 ? 750 : 1000);   // Table 15, multipilote
+  let vis = Math.max(t131, t14, t15);
+  why.push(`DH ${dh} = max(OCH ${e.h}, système ${SYSMIN[e.app] ?? 250}, piste ${pa ? "PA cat. I 200" : "NPA 250"})`);
+  why.push(`RVR = max(Table 13.1 ${t131}, Table 14 ${L.cls} ${t14}, Table 15 ${t15 || (end?.tdz && end?.cl ? "sans limite (TDZ + axe)" : "sans limite (FD/AP jusqu'à la DH)")}${off > 15 && off !== 99 ? `, décalage ${off}°` : ""})${vis > 1500 ? " limité à 1500 m (cat. A)" : ""} ; ${L.why}`);
+  if (vis > 1500) vis = 1500;
+  return { app: e.app, alt: e.alt, h: e.h, dh, vis, why, check: !!L.check };
+}
+// cartes au format de pickApproach à partir des données DFS d'un terrain
+export function deCharts(ad, airportsElev) {
+  if (!ad?.c) return [];
+  const ends = {}; for (const r of ad.r || []) for (const e of r.ends) ends[e.d] = e;
+  return Object.entries(ad.c).map(([rwy, list]) => ({ rwy, file: null, src: "DFS",
+    list: list.map(e => { const m = deMinima(e, ends[rwy], ad.e ?? airportsElev, list); return { app: m.app, alt: m.alt, h: m.h, dh: m.dh, vis: m.vis, why: m.why, check: m.check, name: e.name }; }) }));
 }

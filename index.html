@@ -148,23 +148,23 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261211m"></script>
+<script src="config.js?v=20261211n"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261211m";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211m";
-import { AIRPORTS } from "./airports.js?v=20261211m";
-import { ABM } from "./abm.js?v=20261211m";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211m";
-import { FICHES } from "./fiches.js?v=20261211m";
+import { pdfPagesText } from "./text.js?v=20261211n";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211n";
+import { AIRPORTS } from "./airports.js?v=20261211n";
+import { ABM } from "./abm.js?v=20261211n";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211n";
+import { FICHES } from "./fiches.js?v=20261211n";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261211m").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261211m";
-import { TEMPLATE_B64 } from "./template.js?v=20261211m";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211m";
-import * as pdfjsLib from "./pdfjs.js?v=20261211m";
+import("./iac.js?v=20261211n").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261211n";
+import { TEMPLATE_B64 } from "./template.js?v=20261211n";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211n";
+import * as pdfjsLib from "./pdfjs.js?v=20261211n";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211m";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211n";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -189,6 +189,8 @@ const allPoints = () => !S.d ? [] : [...pointChecks(), ...(() => { const L = set
   ...(() => { const q = adqSetops(); if (!q) return []; return [{ group: "SET-IMC", label: "NOTAM des terrains de la feuille SETOPS", status: q.src === "dossier" || q.noNotam.length ? "manuel" : "ok",
       detail: q.src === "dossier" ? `Feuille SETOPS non lisible : saisir ses terrains (note sheet) ; NOTAM affichés pour les adéquats du dossier ${q.dossier.join(", ")}`
         : q.noNotam.length ? `NOTAM absents du dossier pour ${q.noNotam.join(", ")} : à consulter à part` : `Terrains en route : ${q.sites.join(", ") || "aucun"}` }]; })(),
+  ...(() => { const eds = [S.d.dep, S.d.dest, S.d.alt1, S.d.alt2, S.d.fpl?.talt].filter(ic => /^E[DT]/.test(ic || "")); if (!eds.length || !DEM || deValid()) return [];
+      return [{ group: "Météo des terrains", label: "Données DFS Allemagne périmées", status: "manuel", detail: `Cycle du ${deEffTxt()} terminé le ${deEnd()} : pistes et minima de ${[...new Set(eds)].join(", ")} non automatiques. Déposer les nouveaux jeux de données DFS.` }]; })(),
   { group: "ATC", label: "Plan de vol accepté (ACK)", status: S.x?.fplAck ? "ok" : "manuel", detail: S.x?.fplAck ? `ACK trouvé : ${S.x.fplAck.text}` : "Aucun « ACK » dans les flight messages du dossier : vérifier l'acceptation du plan de vol" },
   ...accessRows().filter(r => r.v.status === "alerte").map(r => ({ group: "Météo des terrains", label: `${r.icao} (${r.role}) : ${r.v.nomet ? "pas d'information météo" : "sous les minima"}`, status: "alerte", detail: r.v.lines.join(" ; ") })),
   ...(() => { const dc = destCheck(accessRows()); return dc && dc.nAlt < 2 ? [{ group: "Météo des terrains", label: "2 dégagements destination requis (OM-A 8.1.3.10.3)", status: "alerte", detail: `${dc.why} ; ${dc.nAlt} dégagement au dossier${dc.cand.length ? " ; terrains proches avec météo : " + dc.cand.map(c => `${c.ic} ${c.nm} NM`).join(", ") : ""}` }] : []; })()];
@@ -247,6 +249,7 @@ async function rebuild() {
   if (!S.d) { renderTabs(); renderView(); return; }
   const d = S.d;
   const opts = { refuel: REFUELEU, refuelSource: REFUELEU_SOURCE, setImcManual: d.setImc ? null : setImcGet(d), depElev: S.x?.elev?.[d.dep] ?? null, airports: AIRPORTS, x: S.x };
+  try { applyDeRunways(); } catch (e) { console.error(e); }
   applyAipRunways();
   enRouteSites(d);
   S.nb = notamBrief(d, S.x, S.notams || []);
@@ -641,6 +644,28 @@ async function setopsOcr() {
 }
 // Pistes de l'eAIP (AD 2.12 / 2.13) à la place d'OurAirports pour les terrains lus ; l'original est gardé
 const AIRPORTS_OA = {};
+// Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
+let DEM = null;
+import("./de-data.js?v=20261211n").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
+const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
+const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");
+const deEffTxt = () => DEM.DE_META.eff.split("-").reverse().join("/");
+function deCached(ic) {
+  if (!IAC?.deCharts || !deValid() || !/^E[DT]/.test(ic || "")) return null;
+  const ad = DEM.DE[ic]; if (!ad?.c) return null;
+  return { charts: IAC.deCharts(ad, AIRPORTS[ic]?.el), src: "DFS" };
+}
+function applyDeRunways() {
+  if (!deValid()) return;
+  for (const [ic, ad] of Object.entries(DEM.DE)) {
+    const rs = (ad.r || []).filter(r => r.ends.length === 2 && r.len && r.ends.every(e => e.b !== null && e.b !== undefined)); if (!rs.length) continue;
+    const base = AIRPORTS_OA[ic] || AIRPORTS[ic]; if (!AIRPORTS_OA[ic] && AIRPORTS[ic]) AIRPORTS_OA[ic] = AIRPORTS[ic];
+    if (!base) continue;   // terrain inconnu d'OurAirports : pas de coordonnées
+    AIRPORTS[ic] = { ...base, src: "DFS", r: rs.map(r => { const [a, b] = r.ends;
+      return [a.d, b.d, r.len, r.wid, "DFS", 1, a.b, { src: "DFS", he: b.b, le: { rwy: a.d, brg: a.b, len: r.len, wid: r.wid, tora: a.tora, toda: a.toda, asda: a.asda, lda: a.lda }, hd: { rwy: b.d, brg: b.b, len: r.len, wid: r.wid, tora: b.tora, toda: b.toda, asda: b.asda, lda: b.lda } }]; }) };
+  }
+}
 function applyAipRunways() {
   if (!IAC) return;
   for (const k of Object.keys(localStorage || {})) {
@@ -715,7 +740,7 @@ async function iacFetch(ic) {
   store.set(iacKey(ic, f.id), JSON.stringify(o));
   return o;
 }
-if (window.TFORDEC_DEBUG) window.__T = { S, iacLoadAll: (...a) => iacLoadAll(...a), renderView: () => renderView(), AIRPORTS };
+if (window.TFORDEC_DEBUG) window.__T = { S, iacLoadAll: (...a) => iacLoadAll(...a), renderView: () => renderView(), AIRPORTS, minGet: (...a) => minGet(...a), dem: () => DEM, rebuild: () => rebuild() };
 async function iacLoadAll(force = false) {
   if (!WXRELAY || !S.d || !IAC) return;
   S.iacTried = S.iacTried || new Set();
@@ -742,13 +767,13 @@ function targetRunway(ic, role, charts) {
 }
 function minGet(ic, role) {
   const man = minManual(ic); if (man) return man;
-  const c = IAC ? iacCached(ic) : null; if (!c) return null;
+  const c = (IAC ? iacCached(ic) : null) || deCached(ic); if (!c) return null;
   const t = targetRunway(ic, role, c.charts);
   const notams = S.nb.res.filter(z => z.icao === ic && z.keep).map(z => z.n.e);
   const p = IAC.pickApproach(c.charts, t.rwy, notams);
-  if (!p.best) return { auto: true, none: true, rwy: t.rwy, rsrc: t.src, rwys: t.rwys, ambiguous: t.ambiguous, dropped: p.dropped, folder: c.folder, ic, nCharts: c.charts.length };
+  if (!p.best) return { auto: true, none: true, rwy: t.rwy, rsrc: t.src, rwys: t.rwys, ambiguous: t.ambiguous, dropped: p.dropped, folder: c.folder, ic, nCharts: c.charts.length, src: c.src || "eAIP" };
   return { type: p.best.type, dh: p.best.dh, vis: p.best.vis, auto: true, app: p.best.app, alt: p.best.alt, h: p.best.h, file: p.best.file, raised: p.best.raised,
-    rwy: t.rwy, rsrc: t.src, rwys: t.rwys, ambiguous: t.ambiguous, dropped: p.dropped, folder: c.folder, ic };
+    rwy: t.rwy, rsrc: t.src, rwys: t.rwys, ambiguous: t.ambiguous, dropped: p.dropped, folder: c.folder, ic, src: p.best.src, why: p.best.why, check: p.best.check, name: p.best.name };
 }
 // Accessibilité météo : départ et TALT ETD ± 1 h, destination ETA ± 1 h, dégagements (ETA + temps de dégagement) ± 1 h
 function accessRows() {
@@ -794,8 +819,9 @@ function weatherSection() {
       ${wxLine(r.icao)}
       ${r.req ? `<div class="det">Requis (${esc(r.req.rule)}) : visi ≥ ${r.req.vis} m${r.req.ceil !== null ? `, plafond ≥ ${r.req.ceil} ft` : ", plafond non exigé (type B)"}</div>` : ""}
       ${r.v.lines.map(t => `<div class="det">${esc(t)}</div>`).join("")}
-      ${r.mn?.auto ? `<div class="det">${r.mn.none ? `Aucune approche exploitable trouvée pour la piste ${esc(r.mn.rwy || "?")} (${r.mn.nCharts} cartes lues)` : `<b>${esc(r.mn.app)} RWY ${esc(r.mn.rwy)}</b> : ${r.mn.alt} (${r.mn.h}) ft${r.mn.dh > r.mn.h ? `, DH retenue ${r.mn.dh} ft (minimum système)` : ""}, ${r.mn.app === "Circling" ? "VIS" : "RVR"} ${r.mn.vis} m · cat. A · <a href="${esc(siaUrl(r.mn.folder + "Cartes/" + r.mn.ic + "/" + r.mn.file + ".pdf"))}" target="_blank" rel="noopener">carte eAIP</a>`} · piste : ${esc(r.mn.rsrc)}
+      ${r.mn?.auto ? `<div class="det">${r.mn.none ? `Aucune approche exploitable trouvée pour la piste ${esc(r.mn.rwy || "?")} (${r.mn.src === "DFS" ? "données DFS" : r.mn.nCharts + " cartes lues"})` : `<b>${esc(r.mn.app)} RWY ${esc(r.mn.rwy)}</b> : ${r.mn.alt} (${r.mn.h}) ft${r.mn.dh > r.mn.h ? `, DH retenue ${r.mn.dh} ft (${r.mn.src === "DFS" ? "OM-A 8.1.3.7.1" : "minimum système"})` : ""}, ${r.mn.app === "Circling" ? "VIS" : "RVR"} ${r.mn.vis} m${r.mn.src === "DFS" ? " (calculée OM-A)" : ""} · cat. A · ${r.mn.src === "DFS" ? `OCA (OCH) DFS AIXM du ${deEffTxt()}, valable jusqu'au ${deEnd()}` : `<a href="${esc(siaUrl(r.mn.folder + "Cartes/" + r.mn.ic + "/" + r.mn.file + ".pdf"))}" target="_blank" rel="noopener">carte eAIP</a>`}`} · piste : ${esc(r.mn.rsrc)}
         ${r.mn.rwys?.length > 1 ? `<span class="rwypick" data-icao="${esc(r.icao)}"> ${r.mn.rwys.map(x => `<button type="button" data-rwy="${esc(x)}"${x === r.mn.rwy ? ' class="on"' : ""}>${esc(x)}</button>`).join("")}</span>` : ""}</div>
+        ${r.mn.src === "DFS" && r.mn.why ? `<details class="det"><summary>Calcul des minima${r.mn.check ? " · balisage à vérifier" : ""}</summary>${r.mn.why.map(w => `<div>${esc(w)}</div>`).join("")}<div>Procédure : ${esc(r.mn.name || "")}</div></details>` : ""}
         ${r.mn.raised ? `<div class="det old">NOTAM sur les minima de cette piste, à vérifier : ${esc(r.mn.raised)}</div>` : ""}
         ${(r.mn.dropped || []).map(x => `<div class="det">${esc(x.app)} écartée par NOTAM : ${esc(x.why)}</div>`).join("")}` : ""}
       ${r.mn?.manual ? `<div class="det">Minima saisis à la main : ${esc(APPROACH[r.mn.type]?.lab || "")}, ${r.mn.dh} ft / ${r.mn.vis} m · <button type="button" class="minclr" data-icao="${esc(r.icao)}">revenir aux minima automatiques</button></div>` : ""}
