@@ -197,7 +197,7 @@ export function distNm(a, b) {
 export function setImcOf(d, opts = {}) {
   if (d.setImc) return d.setImc;
   const m = opts.setImcManual;
-  return m && m.fl ? { manual: true, level: m.fl, diversions: m.div || [] } : null;
+  return m && (m.fl || m.div?.length) ? { manual: true, ocr: !!m.ocr, level: m.fl ?? null, diversions: m.div || [] } : null;
 }
 
 // Contrôles : status = "ok" | "alerte" | "manuel" ; chaque ligne dit ce qui a été comparé
@@ -239,7 +239,7 @@ export function runChecks(d, c, g, opts = {}) {
   const G3 = "SET-IMC";
   const si = setImcOf(d, opts);
   add(G3, "Analyse SET-IMC présente dans le dossier", si ? (si.manual ? "manuel" : "ok") : "manuel",
-    si ? (si.manual ? `Saisie manuelle (page non lisible en texte) : FL${String(si.level).padStart(3, "0")}, ${si.diversions.join(" ") || "aucun terrain saisi"}` : `${si.dep}→${si.dest}, ${si.date}`)
+    si ? (si.manual ? `${si.ocr ? "Lu sur la carte SETOPS par lecture optique, à vérifier" : "Saisie manuelle (page non lisible en texte)"} : ${si.level !== null ? "FL" + String(si.level).padStart(3, "0") : "FL n/d"}, ${si.diversions.join(" ") || "aucun terrain saisi"}` : `${si.dep}→${si.dest}, ${si.date}`)
       : "Page « EASA SPA.SET-IMC Risk Analysis » non lisible en texte (souvent une page dessinée en fin de dossier) : la vérifier et saisir FL et terrains dans la note sheet");
   if (si && !si.manual) {
     add(G3, "Analyse SET-IMC faite pour ce vol", d.setImc.dep === d.dep && d.setImc.dest === d.dest && d.setImc.reg === d.regOfp && d.setImc.callsign === d.callsign ? "ok" : "alerte",
@@ -496,6 +496,10 @@ export function parseExtras(pages, raws, flows) {
   // SET-IMC : durée totale de risque (si la page est en texte)
   m = /Total Risk Time[\s\S]{0,60}?(\d+)h\s*(\d+)m\s*(\d+)s/.exec(t);
   x.riskMin = m ? +m[1] * 60 + +m[2] + +m[3] / 60 : null; x.riskTxt = m ? `${m[1]}h ${m[2]}m ${m[3]}s` : null;
+  // pages graphiques utiles au briefing : coupe verticale, cartes TEMSI / SIGWX, carte SETOPS (SET-IMC)
+  const F = flows || raws;
+  x.chartPages = { xsec: F.findIndex(p => /VERTICAL CROSS SECTION/i.test(p)), sigwx: F.map((p, k) => /SIGNIFICANT WEATHER/i.test(p) || (p.length < 200 && /Données du .* UTC/.test(p)) ? k : -1).filter(k => k >= 0),
+    setops: F.findIndex(p => /Single Engine OPS/i.test(p)) };
   return x;
 }
 
