@@ -746,20 +746,25 @@ const ERRTXT = {
 const WXRELAY = typeof window.TFORDEC_WX_RELAY === "string" && /^https:\/\//.test(window.TFORDEC_WX_RELAY.trim()) ? window.TFORDEC_WX_RELAY.trim().replace(/\/+$/, "") : null;
 async function wxRelay() {
   const st = wxStations(S.d, S.x, setImcGet(S.d)?.div).map(s => s.icao); S.wxSrc = {}; S.wxMsg = "Récupération aviationweather.gov en cours…"; wxRender();
-  try {
-    const parts = [];
-    for (let i = 0; i < st.length; i += 30) {
-      const r = await fetch(`${WXRELAY}/?ids=${st.slice(i, i + 30).join(",")}`, { cache: "no-store" });
-      if (!r.ok) throw new Error("réponse " + r.status);
-      parts.push(await r.text());
+  const get = async ids => { const r = await fetch(`${WXRELAY}/?ids=${ids.join(",")}`, { cache: "no-store" });
+    if (!r.ok) throw new Error("réponse " + r.status); return r.text(); };
+  const parts = [], fail = [], errs = new Set();
+  // par paquets de 5 ; si un paquet échoue, terrain par terrain (un seul terrain en erreur ne bloque plus les autres)
+  for (let i = 0; i < st.length; i += 5) {
+    const pack = st.slice(i, i + 5);
+    try { parts.push(await get(pack)); }
+    catch (e) {
+      errs.add(e.message);
+      for (const ic of pack) { try { parts.push(await get([ic])); } catch (e2) { errs.add(e2.message); fail.push(ic); } }
     }
-    S.wxRaw = parts.join("\n"); S.wx = parseWxText(S.wxRaw);
-    const n = Object.keys(S.wx).length;
-    S.wxAt = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-    S.wxMsg = `Météo aviationweather.gov récupérée à ${S.wxAt} : ${n} terrain${n > 1 ? "s" : ""} sur ${st.length}. Réappuie sur le nuage pour actualiser.`;
-  } catch (e) {
-    S.wxMsg = `Relais météo injoignable (${e.message || "réseau"}). Utilise le copier-coller ci-dessous.`; S.wxOpenPaste = true;
+    S.wxMsg = `Récupération aviationweather.gov en cours (${Math.min(i + 5, st.length)}/${st.length})…`; wxRender();
   }
+  S.wxRaw = parts.join("\n"); S.wx = parseWxText(S.wxRaw);
+  const n = Object.keys(S.wx).length;
+  S.wxAt = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  S.wxMsg = fail.length === st.length ? `Relais météo injoignable (${[...errs].join(", ")}). Utilise le copier-coller ci-dessous.`
+    : `Météo aviationweather.gov récupérée à ${S.wxAt} : ${n} terrain${n > 1 ? "s" : ""} sur ${st.length}${fail.length ? ` (échec pour ${fail.join(" ")} : ${[...errs].join(", ")})` : ""}. Réappuie sur le nuage pour actualiser.`;
+  if (fail.length === st.length) S.wxOpenPaste = true;
   renderTabs(); if (current() === "briefing" || current() === "points") renderView();
   wxRender();
 }
