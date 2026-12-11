@@ -436,9 +436,15 @@ export function parseExtras(pages, raws, flows) {
   x.sigmets = [];
   if (m) for (const s of m[1].split(/(?=\b\w{4} SIGMET \S+ VALID)/)) {
     const h = /(\w{4}) SIGMET (\S+) VALID\s+(\d{6}\/\d{6})/.exec(s); if (!h) continue;
-    const ph = [...s.matchAll(/\b(SEV TURB|SEV ICE(?: \(FZRA\))?|SEV MTW|EMBD TS|OBSC TS|FRQ TS|SQL TS|HVY DS|HVY SS|RDOACT CLD|VA ERUPTION|VA CLD|TC)\b/g)].map(p => p[1]);
-    const lv = /\b(SFC|FL\d{3}|\d+FT)\/((?:FL)?\d{3}|\d+FT)\b/.exec(s);
-    x.sigmets.push({ fir: h[1], num: h[2], valid: h[3], phen: [...new Set(ph)], levels: lv ? lv[0] : null });
+    const ph = [...s.matchAll(/\b(SEV TURB|SEV ICE(?: \(FZRA\))?|SEV MTW|EMBD TSGR|OBSC TSGR|FRQ TSGR|SQL TSGR|EMBD TS|OBSC TS|FRQ TS|SQL TS|HVY DS|HVY SS|RDOACT CLD|VA ERUPTION|VA CLD|TC)\b/g)].map(p => p[1]);
+    const lv = /\b(SFC|FL\d{3}|\d+FT)\/((?:FL)?\d{3}|\d+FT)\b/.exec(s) || /\b(?:TOP|TOP ABV|ABV) (FL\d{3})\b/.exec(s);
+    const txt = s.replace(/\s+/g, " ").trim();
+    const name = (/\b\w{4} ([A-Z' -]+?) (?:FIR|UIR|FIR\/UIR|CTA)\b/.exec(txt) || [])[1] || null;
+    const mov = /\bMOV ([NSEW]{1,3}) (\d+) ?(KT|KMH)\b/.exec(txt), stnr = /\bSTNR\b/.test(txt);
+    const chg = /\bINTSF\b/.test(txt) ? "s'intensifiant" : /\bWKN\b/.test(txt) ? "en atténuation" : /\bNC\b/.test(txt) ? "sans changement" : null;
+    const kind = /\bOBS\b/.test(txt) ? "observé" : /\bFCST\b/.test(txt) ? "prévu" : null;
+    x.sigmets.push({ fir: h[1], num: h[2], valid: h[3], phen: [...new Set(ph)], levels: lv ? lv[0] : null, raw: txt, name, kind, chg,
+      mov: stnr ? "stationnaire" : mov ? `vers ${mov[1]} à ${mov[2]} ${mov[3] === "KT" ? "kt" : "km/h"}` : null, area: sigArea(txt) });
   }
   // NOTAM des terrains de départ, destination et dégagement : mots-clés TEM
   x.notams = {};
@@ -501,6 +507,10 @@ export function parseExtras(pages, raws, flows) {
   { const m = (x.msgs || []).find(z => /\bACK\b|ACKNOWLEDGE/i.test(`${z.title} ${z.body}`));
     const fl = m ? null : (flows || []).map(p => /^.{0,80}(-TITLE\s+ACK\b|\bACK\b.{0,60}\b(IFPL|FPL|IFPS)\b).{0,80}$/m.exec(p)).find(Boolean);
     x.fplAck = m ? { src: "message", text: `${m.title} (${m.sender}, ${m.sent})` } : fl ? { src: "dossier", text: fl[0].trim().slice(0, 140) } : null; }
+  // FIR traversées : première colonne des lignes du log de navigation (« LIRR 152 2 RMC25 … »)
+  { const F = new Set(); const navTxt = (flows || []).join("\n"); const end = navTxt.search(/WX for flight/);
+    for (const m of (end > 0 ? navTxt.slice(0, end) : navTxt).matchAll(/^([A-Z]{4}) \d{3} \d+ \S+ \d+ /gm)) F.add(m[1]);
+    x.routeFirs = [...F]; }
   // pages graphiques utiles au briefing : coupe verticale, cartes TEMSI / SIGWX, carte SETOPS (SET-IMC)
   const F = flows || raws;
   x.chartPages = { xsec: F.findIndex(p => /VERTICAL CROSS SECTION/i.test(p)), sigwx: F.map((p, k) => /SIGNIFICANT WEATHER/i.test(p) || (p.length < 200 && /Données du .* UTC/.test(p)) ? k : -1).filter(k => k >= 0),
@@ -620,6 +630,38 @@ export function temChecks(d, x, AIRPORTS, ABM, nb, FICHES) {
   return L;
 }
 
+// Zone d'un SIGMET : polygone (WI), côtés de lignes (E OF LINE…), parallèles/méridiens (N OF N45…), FIR entière
+const llp = (la, lo) => { const a = /^([NS])(\d{2})(\d{2})?$/.exec(la), b = /^([EW])(\d{3})(\d{2})?$/.exec(lo); if (!a || !b) return null;
+  return { lat: (a[1] === "S" ? -1 : 1) * (+a[2] + (+(a[3] || 0)) / 60), lon: (b[1] === "W" ? -1 : 1) * (+b[2] + (+(b[3] || 0)) / 60) }; };
+const pts = str => [...str.matchAll(/([NS]\d{2,4})\s*([EW]\d{3,5})/g)].map(m => llp(m[1], m[2])).filter(Boolean);
+export function sigArea(txt) {
+  if (/\bENTIRE (FIR|UIR|CTA)\b/.test(txt)) return { entire: true };
+  const w = /\bWI ((?:[NS]\d{2,4}\s*[EW]\d{3,5}\s*-?\s*)+)/.exec(txt);
+  if (w) { const P = pts(w[1]); if (P.length >= 3) return { poly: P }; }
+  const sides = [];
+  for (const m of txt.matchAll(/\b(N|S|E|W|NE|NW|SE|SW) OF LINE ((?:[NS]\d{2,4}\s*[EW]\d{3,5}\s*-?\s*)+)/g)) { const P = pts(m[2]); if (P.length >= 2) sides.push({ dir: m[1], line: P }); }
+  for (const m of txt.matchAll(/\b(N|S) OF ([NS]\d{2,4})\b/g)) sides.push({ dir: m[1], lat: llp(m[2], "E000").lat });
+  for (const m of txt.matchAll(/\b(E|W) OF ([EW]\d{3,5})\b/g)) sides.push({ dir: m[1], lon: llp("N00", m[2]).lon });
+  return sides.length ? { sides } : null;
+}
+const DIRV = { N: [0, 1], S: [0, -1], E: [1, 0], W: [-1, 0], NE: [1, 1], NW: [-1, 1], SE: [1, -1], SW: [-1, -1] };
+function inArea(p, ar) {
+  if (ar.poly) { let c = false; const P = ar.poly; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j];
+      if ((a.lat > p.lat) !== (b.lat > p.lat) && p.lon < (b.lon - a.lon) * (p.lat - a.lat) / (b.lat - a.lat) + a.lon) c = !c; } return c; }
+  return ar.sides.every(sd => {
+    if (sd.lat !== undefined) return sd.dir === "N" ? p.lat >= sd.lat : p.lat <= sd.lat;
+    if (sd.lon !== undefined) return sd.dir === "E" ? p.lon >= sd.lon : p.lon <= sd.lon;
+    const a = sd.line[0], b = sd.line.at(-1), v = DIRV[sd.dir], mid = { lon: (a.lon + b.lon) / 2 + v[0], lat: (a.lat + b.lat) / 2 + v[1] };
+    const side = q => Math.sign((b.lon - a.lon) * (q.lat - a.lat) - (b.lat - a.lat) * (q.lon - a.lon));
+    return side(p) === side(mid);
+  });
+}
+// la route directe départ → destination traverse-t-elle la zone ? null si non calculable
+export function sigCrossesRoute(ar, A, B) {
+  if (!ar || ar.entire || !A || !B) return null;
+  for (let k = 0; k <= 60; k++) { const t = k / 60, p = { lat: A.lat + (B.lat - A.lat) * t, lon: A.lon + (B.lon - A.lon) * t }; if (inArea(p, ar)) return true; }
+  return false;
+}
 export function sigmetsInFlight(d, x) {
   const dof = Date.UTC(+d.dof.y, +d.dof.m - 1, +d.dof.d);
   const toMs = ddhhmm => {   // jour du mois relatif au jour du vol (gère le changement de mois)
@@ -1039,4 +1081,107 @@ export function accessVerdict(m, t, mObsMs, a, b, req) {
   }
   if (!req) { if (out.status !== "alerte") out.status = "manuel"; out.noMin = true; }
   return out;
+}
+
+// ---------- Plan de vol : interprétation littérale des cases 8, 18 et 19 (OACI Doc 4444, appendice 2) ----------
+const PBN = { A1: "RNAV 10 (RNP 10)", B1: "RNAV 5, tous capteurs", B2: "RNAV 5 GNSS", B3: "RNAV 5 DME/DME", B4: "RNAV 5 VOR/DME", B5: "RNAV 5 INS ou IRS", B6: "RNAV 5 LORAN C",
+  C1: "RNAV 2, tous capteurs", C2: "RNAV 2 GNSS", C3: "RNAV 2 DME/DME", C4: "RNAV 2 DME/DME/IRU", D1: "RNAV 1, tous capteurs", D2: "RNAV 1 GNSS", D3: "RNAV 1 DME/DME", D4: "RNAV 1 DME/DME/IRU",
+  L1: "RNP 4", O1: "RNP 1 de base, tous capteurs", O2: "RNP 1 de base GNSS", O3: "RNP 1 de base DME/DME", O4: "RNP 1 de base DME/DME/IRU",
+  S1: "RNP APCH", S2: "RNP APCH avec BARO-VNAV", T1: "RNP AR APCH avec RF", T2: "RNP AR APCH sans RF" };
+const STS = { ALTRV: "réservation d'altitude", ATFMX: "exempté de mesures ATFM", FFR: "lutte contre le feu", FLTCK: "calibration de moyens radio", HAZMAT: "matières dangereuses",
+  HEAD: "chef d'État", HOSP: "vol sanitaire (déclaré par les autorités)", HUM: "mission humanitaire", MARSA: "séparation sous responsabilité militaire", MEDEVAC: "évacuation sanitaire (urgence vitale)",
+  NONRVSM: "non approuvé RVSM", SAR: "recherche et sauvetage", STATE: "vol d'État" };
+const F18 = ["PBN", "NAV", "COM", "DAT", "SUR", "DEP", "DEST", "DOF", "REG", "EET", "SEL", "TYP", "CODE", "DLE", "OPR", "ORGN", "PER", "ALTN", "RALT", "TALT", "RIF", "RMK", "STS", "RVR", "EUR", "IFP"];
+export function fplItems(fpl) {
+  if (!fpl?.f18) return null;
+  const raw = fpl.f18.replace(/\s+/g, " ").trim();
+  const i19 = raw.search(/(?:^|\s)-?E\/\d{4}\b/);
+  const f18 = i19 >= 0 ? raw.slice(0, i19).trim() : raw, f19 = i19 >= 0 ? raw.slice(i19).replace(/^\s*-?/, "").trim() : "";
+  const re = new RegExp(`(?:^|\\s)(${F18.join("|")})\\/`, "g"); const cut = [];
+  for (const m of f18.matchAll(re)) cut.push({ k: m[1], at: m.index + m[0].length, from: m.index });
+  const items = cut.map((c, j) => ({ k: c.k, v: f18.slice(c.at, j + 1 < cut.length ? cut[j + 1].from : undefined).trim() }));
+  const date = v => /^\d{6}$/.test(v) ? `${v.slice(4, 6)}/${v.slice(2, 4)}/20${v.slice(0, 2)}` : v;
+  const hhmm = v => /^\d{4}$/.test(v) ? `${v.slice(0, 2)} h ${v.slice(2)}` : v;
+  const reg = v => v.replace(/^([A-Z]{1,2})([A-Z0-9]{3,4})$/, (m, a, b) => /^(N|C|B)$/.test(a) ? m : `${a}-${b}`);
+  const lit = it => {
+    const v = it.v;
+    switch (it.k) {
+      case "PBN": return "Capacités PBN : " + (v.match(/[A-Z]\d/g) || []).map(c => `${c} ${PBN[c] || "(code inconnu)"}`).join(" · ");
+      case "NAV": return "Navigation (hors PBN) : " + v.replace(/\bSBAS\b/, "SBAS (EGNOS)").replace(/\bGBAS\b/, "GBAS");
+      case "COM": return "Communications : " + v;
+      case "DAT": return "Liaison de données : " + v;
+      case "SUR": return "Surveillance : " + v;
+      case "DEP": return "Terrain de départ (non OACI) : " + v;
+      case "DEST": return "Destination (non OACI) : " + v;
+      case "DOF": return "Date du vol : " + date(v);
+      case "REG": return "Immatriculation : " + reg(v);
+      case "EET": return "Temps estimés depuis le décollage jusqu'aux limites de FIR / points : " + v.split(" ").map(p => { const m = /^([A-Z0-9]+?)(\d{4})$/.exec(p); return m ? `${m[1]} ${hhmm(m[2])}` : p; }).join(" · ");
+      case "SEL": return "SELCAL : " + v;
+      case "TYP": return "Type d'avion : " + v;
+      case "CODE": return "Adresse Mode S (24 bits, hexadécimal) : " + v;
+      case "DLE": return "Retard en route ou attente : " + v;
+      case "OPR": return "Exploitant : " + v + (v === "JFA" ? " (Jetfly)" : "");
+      case "ORGN": return "Expéditeur du plan de vol : " + v;
+      case "PER": return "Catégorie de performance (approche) : " + v;
+      case "ALTN": return "Dégagement à destination (non OACI) : " + v;
+      case "RALT": return "Dégagement(s) en route : " + v;
+      case "TALT": return "Dégagement au décollage : " + v;
+      case "RIF": return "Nouvelle destination (re-clairance en vol) : " + v;
+      case "STS": return "Statut particulier : " + v.split(" ").map(s => `${s}${STS[s] ? " (" + STS[s] + ")" : ""}`).join(", ");
+      case "RVR": return "RVR minimale exigée : " + v + " m";
+      case "EUR": return "Information européenne : " + v + (/PROTECTED/.test(v) ? " (vol à diffusion restreinte)" : "");
+      case "IFP": return "Erreurs IFPS acceptées : " + v;
+      case "RMK": {
+        const parts = []; let r = " " + v + " ";
+        r = r.replace(/\s(\+\d{8,15})\s/g, (m, t) => { parts.push(`téléphone ${t}`); return " "; });
+        r = r.replace(/\sCALLSIGN\s+([A-Z]+)\s/g, (m, c) => { parts.push(`indicatif radio « ${c} »`); return " "; });
+        r = r.replace(/\sHANDLED BY\s+(.+?)\s+([A-Z]{4})(?=\s)/g, (m, h, ic) => { parts.push(`handling ${h} à ${ic}`); return " "; });
+        r = r.replace(/\sTCAS\s/g, () => { parts.push("équipé TCAS"); return " "; });
+        const rest = r.trim();
+        return "Remarques : " + [...parts, rest ? `non interprété : « ${rest} »` : null].filter(Boolean).join(" ; ");
+      }
+    }
+    return v;
+  };
+  const F19 = { E: v => `Autonomie : ${hhmm(v)}`, P: v => `Personnes à bord : ${+v || v}`, R: v => "Radio de secours : " + [...v].map(c => ({ U: "UHF 243 MHz", V: "VHF 121,5 MHz", E: "ELT" }[c] || c)).join(", "),
+    S: v => "Matériel de survie : " + [...v].map(c => ({ P: "polaire", D: "désert", M: "maritime", J: "jungle" }[c] || c)).join(", "),
+    J: v => "Gilets : " + [...v].map(c => ({ L: "avec lampes", F: "fluorescéine", U: "radio UHF", V: "radio VHF" }[c] || c)).join(", "),
+    D: v => "Canots : " + v, A: v => "Couleur et marques de l'avion : " + v, N: v => "Remarques : " + v, C: v => "Commandant de bord : " + v };
+  const items19 = [...f19.matchAll(/(?:^|\s)-?([EPRSJDANC])\/(.*?)(?=\s-?[EPRSJDANC]\/|$)/g)].map(m => ({ k: m[1], v: m[2].trim(), txt: F19[m[1]] ? F19[m[1]](m[2].trim()) : m[2] }));
+  const rules = { I: "IFR", V: "VFR", Y: "IFR puis VFR", Z: "VFR puis IFR" }, type = { S: "transport régulier", N: "transport non régulier", G: "aviation générale", M: "militaire", X: "autre" };
+  const rt = fpl.rulesType || "";
+  return { f8: rt ? `${rt} : règles ${rules[rt[0]] || rt[0]}, vol ${type[rt[1]] || rt[1] || "?"}` : null,
+    f18: items.map(it => ({ k: it.k, v: it.v, txt: lit(it) })), f19: items19 };
+}
+
+// SIGMET lisibles : regroupés (même phénomène, niveaux, validité), traduits, situés par rapport au vol
+const PHEN = { "SEV TURB": "turbulence forte", "SEV ICE": "givrage fort", "SEV ICE (FZRA)": "givrage fort (pluie verglaçante)", "SEV MTW": "onde orographique forte",
+  "EMBD TS": "orages noyés dans la masse", "OBSC TS": "orages masqués", "FRQ TS": "orages fréquents", "SQL TS": "ligne de grains orageuse",
+  "EMBD TSGR": "orages noyés avec grêle", "OBSC TSGR": "orages masqués avec grêle", "FRQ TSGR": "orages fréquents avec grêle", "SQL TSGR": "ligne de grains orageuse avec grêle",
+  "HVY DS": "forte tempête de poussière", "HVY SS": "forte tempête de sable", "RDOACT CLD": "nuage radioactif", "VA ERUPTION": "éruption volcanique", "VA CLD": "nuage de cendres volcaniques", TC: "cyclone tropical" };
+export function sigmetBrief(d, x, AIRPORTS) {
+  const { sg } = sigmetsInFlight(d, x), firs = new Set(x.routeFirs || []), A = AIRPORTS[d.dep], B = AIRPORTS[d.dest];
+  const lv = s => { const m = /^(SFC|FL\d{3}|\d+FT)\/((?:FL)?\d{3}|\d+FT)$/.exec(s || ""); if (!m) return s ? { txt: s.replace("FL", "FL "), lo: null, hi: /FL(\d{3})/.test(s) ? +/FL(\d{3})/.exec(s)[1] : null } : { txt: "niveaux non lus", lo: null, hi: null };
+    const f = v => v === "SFC" ? 0 : /FT$/.test(v) ? Math.round(parseInt(v, 10) / 100) : +v.replace("FL", "");
+    return { txt: `${m[1] === "SFC" ? "sol" : m[1]} à ${/^\d{3}$/.test(m[2]) ? "FL" + m[2] : m[2]}`, lo: f(m[1]), hi: f(m[2]) }; };
+  const hh = v => `${v.slice(2, 4)}:${v.slice(4, 6)}Z`;
+  const G = new Map();
+  for (const s of sg) {
+    const key = [s.phen.join("+"), s.levels, s.valid, s.mov, s.chg].join("|");
+    const g = G.get(key) || { ...s, firs: [], names: [], raws: [], cross: [], kinds: new Set() };
+    g.firs.push(s.fir); if (s.kind) g.kinds.add(s.kind); if (s.name) g.names.push(s.name[0] + s.name.slice(1).toLowerCase()); g.raws.push(s.raw || "");
+    g.cross.push(!firs.size ? null : !firs.has(s.fir) ? false : sigCrossesRoute(s.area, A, B));
+    G.set(key, g);
+  }
+  return [...G.values()].map(g => {
+    const L = lv(g.levels), crz = d.crzFl;
+    const onLvl = crz !== null && L.hi !== null ? (crz >= (L.lo ?? 0) && crz <= L.hi ? "à ton niveau de croisière" : (L.lo ?? 0) < crz ? "traversé en montée / descente" : "au-dessus de ta croisière") : null;
+    const inFir = g.firs.some(f => firs.has(f)), cross = g.cross.includes(true) ? true : g.cross.every(c => c === false) ? false : null;
+    const where = !firs.size ? "position par rapport à la route non calculée" : !inFir ? "hors des FIR traversées" : cross === true ? "sur la route directe" : cross === false ? "FIR traversée, zone hors route directe" : "FIR traversée, zone à situer sur la carte";
+    const threat = g.live && inFir && cross !== false && onLvl !== "au-dessus de ta croisière";
+    const [a, b] = g.valid.split("/");
+    return { threat, live: g.live,
+      line: `${g.phen.map(p => PHEN[p] || p).join(", ") || "phénomène non reconnu"} · ${L.txt} · ${g.kinds.size ? [...g.kinds].join(" et ") + " · " : ""}FIR ${[...new Set(g.names.length ? g.names : g.firs)].join(", ")} · ${hh(a)}–${hh(b)}${g.mov ? " · " + g.mov : ""}${g.chg ? ", " + g.chg : ""}`,
+      verdict: `${g.live ? "pendant le vol" : "hors créneau du vol"} · ${where}${onLvl ? " · " + onLvl : ""}`, raws: g.raws };
+  });
 }

@@ -143,6 +143,7 @@ ul.nt summary{cursor:pointer;line-height:1.45;list-style:none}ul.nt summary::-we
 details.small>summary{font-size:14px;color:var(--mute);cursor:pointer;margin-top:10px}
 ol.fp{margin:8px 0;padding-left:22px;font-size:14px}ol.fp li{margin:3px 0}
 .tm{margin:8px 0}details.sub>summary{color:var(--ink);font-size:15px;margin:0}
+table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}table.f18 th{text-align:left;vertical-align:top;padding:4px 8px 4px 0;white-space:nowrap;color:var(--mute);font-weight:600}table.f18 td{padding:4px 0;border-bottom:1px solid var(--line)}
 .okall>summary{cursor:pointer;margin-top:16px;font-weight:600}
 .cb{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}.cb input{flex:1;min-width:220px;font:inherit;padding:6px 10px;border:1px solid var(--line,#ccc);border-radius:8px}
 </style>
@@ -153,23 +154,23 @@ ol.fp{margin:8px 0;padding-left:22px;font-size:14px}ol.fp li{margin:3px 0}
   </div>
 </div></main>
 
-<script src="config.js?v=20261211h"></script>
+<script src="config.js?v=20261211i"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261211h";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211h";
-import { AIRPORTS } from "./airports.js?v=20261211h";
-import { ABM } from "./abm.js?v=20261211h";
-import { guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211h";
-import { FICHES } from "./fiches.js?v=20261211h";
+import { pdfPagesText } from "./text.js?v=20261211i";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211i";
+import { AIRPORTS } from "./airports.js?v=20261211i";
+import { ABM } from "./abm.js?v=20261211i";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211i";
+import { FICHES } from "./fiches.js?v=20261211i";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261211h").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261211h";
-import { TEMPLATE_B64 } from "./template.js?v=20261211h";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211h";
-import * as pdfjsLib from "./pdfjs.js?v=20261211h";
+import("./iac.js?v=20261211i").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261211i";
+import { TEMPLATE_B64 } from "./template.js?v=20261211i";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211i";
+import * as pdfjsLib from "./pdfjs.js?v=20261211i";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211h";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211i";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -458,22 +459,29 @@ function briefingHtml() {
        <ul class="checks">${drop.map(x => `<li><span class="pill ok">${esc(x.why)}</span><div>${esc(x.n.id)} · ${esc(x.icao)} (${esc(x.role)})<div class="det">${esc(x.n.e.slice(0, 220))}</div></div></li>`).join("")}</ul></details>`));
 
   // 3. Weather
-  const { live } = sigmetsInFlight(d, S.x);
+  const live = sigmetBrief(d, S.x, AIRPORTS).filter(z => z.threat);
   const dw = wxFor(d.dest), dm = dw.m, age = dm ? ageMinutes(dm.time) : null;
   const metShort = dm ? dm.text.replace(/^(METAR|SPECI)\s+/, "").replace(/^[A-Z]{4}\s+\d{6}Z\s+/, "").replace(/\s+(Q|A)\d{4}.*$/, "").replace(/\s+M?\d{2}\/M?\d{2}\b/, "") : null;
   const si = setImcSites(), siBad = si.list.filter(r => r.status === "alerte").length, siOk = si.list.filter(r => r.status === "ok").length;
   const AR = accessRows(), arBad = AR.filter(r => r.v.status === "alerte"), arOk = AR.filter(r => r.v.status === "ok").length;
   const wxSt = siBad || arBad.length ? "alerte" : live.length || AR.some(r => r.v.status !== "ok") || !dm || age > 70 || dw.src === "dossier" || si.list.some(r => r.status !== "ok") ? "manuel" : "info";
   out.push(rb("wx", "Weather", wxSt,
-    `terrains ${arOk}/${AR.length} accessibles${arBad.length ? ` · <b style="color:var(--bad)">${arBad.map(r => esc(r.icao)).join(", ")} non</b>` : ""} · ${live.length ? `${live.length} SIGMET en vol` : "pas de SIGMET en vol"} · ${esc(d.dest)} ${dm ? esc(metShort) + ` <small>(${dw.src === "dossier" ? "dossier, " : ""}${age < 120 ? age + " min" : age < 2880 ? Math.round(age / 60) + " h" : Math.round(age / 1440) + " j"})</small>` : "METAR n/d"} · SET-IMC ${si.list.length ? `${siOk}/${si.list.length} accessible${siOk > 1 ? "s" : ""}${siBad ? ` · <b style="color:var(--bad)">${siBad} sous minima</b>` : ""}` : "terrains à saisir"}`,
+    `terrains ${arOk}/${AR.length} accessibles${arBad.length ? ` · <b style="color:var(--bad)">${arBad.map(r => esc(r.icao)).join(", ")} non</b>` : ""} · ${live.length ? `${live.length} SIGMET sur la route` : "pas de SIGMET sur la route"} · ${esc(d.dest)} ${dm ? esc(metShort) + ` <small>(${dw.src === "dossier" ? "dossier, " : ""}${age < 120 ? age + " min" : age < 2880 ? Math.round(age / 60) + " h" : Math.round(age / 1440) + " j"})</small>` : "METAR n/d"} · SET-IMC ${si.list.length ? `${siOk}/${si.list.length} accessible${siOk > 1 ? "s" : ""}${siBad ? ` · <b style="color:var(--bad)">${siBad} sous minima</b>` : ""}` : "terrains à saisir"}`,
     weatherSection().replace(/^\s*<h3[^>]*>Weather<\/h3>/, "")));
 
-  // 4. ATC flight plan
-  const fp = d.fpl, ackC = { group: "ATC", label: "Plan de vol accepté (ACK)", status: S.x?.fplAck ? "ok" : "manuel", detail: S.x?.fplAck ? `ACK trouvé : ${S.x.fplAck.text}` : "Aucun « ACK » dans les flight messages du dossier : vérifier que le plan de vol est accepté (ACK) avant le départ" };
-  const atc0 = by(x => /plan de vol|FPL|TALT|SET-IMC|FL de croisière|FL du plan|Terrains de déroutement|Durée totale de risque|dégagement/i.test(x.label) || x.group === "SET-IMC" || x.group === "Dégagements (météo)"), atc = [ackC, ...atc0];
-  out.push(rb("atc", "ATC flight plan", worst(atc) === "ok" ? "ok" : worst(atc) || "info",
-    fp ? `${esc(fp.rulesType)} · FL${String(d.crzFl).padStart(3, "0")} · ${esc(d.firstPoint || "")} … · ALTN ${esc((fp.altns || []).join(" "))}${fp.talt ? " · TALT " + esc(fp.talt) : ""}` : "plan de vol non lu",
-    `${fp ? `<p class="det"><b>Route</b> : <code>${esc(fp.route)}</code><br><b>Case 18</b> : <code>${esc(fp.f18)}</code></p>` : ""}${chk2(atc)}`));
+  // 4. ATC flight plan : ACK, puis lecture littérale des cases 8, 18 et 19 ; les autres contrôles repliés
+  const fp = d.fpl, ack = S.x?.fplAck, FI = fplItems(fp);
+  const atc = by(x => /plan de vol|FPL|TALT|SET-IMC|FL de croisière|FL du plan|Terrains de déroutement|Durée totale de risque|dégagement/i.test(x.label) || x.group === "SET-IMC" || x.group === "Dégagements (météo)");
+  const tbl = list => `<table class="f18">${list.map(i => `<tr><th>${esc(i.k)}/</th><td>${esc(i.txt.replace(/^[^:]+ : /, m => m))}</td></tr>`).join("")}</table>`;
+  out.push(rb("atc", "ATC flight plan", !ack ? "manuel" : worst(atc) === "alerte" ? "alerte" : "ok",
+    fp ? `${ack ? "ACK reçu" : "<b>ACK non trouvé</b>"} · ${esc(fp.rulesType)} · FL${String(d.crzFl).padStart(3, "0")} · ${esc(d.firstPoint || "")} … · ALTN ${esc((fp.altns || []).join(" "))}${fp.talt ? " · TALT " + esc(fp.talt) : ""}` : "plan de vol non lu",
+    `<ul class="checks"><li><span class="pill ${ack ? "ok" : "manuel"}">${ack ? "ACK" : "à vérifier"}</span><div>${ack ? `Plan de vol accepté (ACK) : ${esc(ack.text)}` : "Aucun « ACK » dans les flight messages du dossier : vérifier que le plan de vol est accepté avant le départ"}</div></li></ul>
+     ${fp ? `<p class="det"><b>Case 8</b> : ${esc(FI?.f8 || fp.rulesType)} · <b>EOBT</b> ${esc(fp.eobt || "")}Z · <b>EET</b> ${esc((fp.eet || "").replace(/^(\d\d)(\d\d)$/, "$1 h $2"))} · <b>${esc(fp.adep)} → ${esc(fp.ades)}</b></p>
+       <p class="det"><b>Route</b> : <code>${esc(fp.route)}</code></p>
+       <h3 style="font-size:15px">Case 18</h3>${FI?.f18?.length ? tbl(FI.f18) : `<p class="det">Case 18 non lue.</p>`}
+       ${FI?.f19?.length ? `<h3 style="font-size:15px">Case 19</h3>${tbl(FI.f19)}` : ""}
+       <details class="small"><summary>Case 18 brute</summary><code>${esc(fp.f18)}</code></details>` : ""}
+     <details class="small"><summary>${atc.length} autres contrôles liés au plan de vol${atc.some(c => c.status !== "ok") ? ` (dont ${atc.filter(c => c.status !== "ok").length} à vérifier, aussi dans Points à vérifier)` : ""}</summary>${chk([...atc].sort((a, b) => (a.status === "ok") - (b.status === "ok")))}</details>`));
 
   // 5. PAX
   const pax = by(x => /PAX|Passagers|Bagages|Masses standard|[Cc]hien/.test(x.label));
@@ -796,7 +804,11 @@ function weatherSection() {
   const siRows = siDoubt.map(r => `<li><span class="pill ${r.status}">${siLab[r.status]}</span><div><b>${esc(r.icao)}</b> · SET-IMC <small style="color:var(--mute)">${z(si.a)}–${z(si.b)}</small>${wxLine(r.icao)}${r.parts.map(t => `<div class="det">${esc(t)}</div>`).join("")}</div></li>`).join("");
   return `<h3 style="margin-top:22px">Weather</h3>
     <h3 style="font-size:15px">1. Vue globale du vol</h3>
-    <ul class="checks"><li><span class="pill ${live.length ? "tem" : "ok"}">SIGMET</span><div>${live.length ? live.map(s => esc(fmt(s))).join("<br>") + '<div class="det">Position par rapport à la route non calculée.</div>' : "Aucun SIGMET valide pendant le vol" + (sg.length ? `<div class="det">Hors créneau : ${sg.map(s => esc(fmt(s))).join(" ; ")}</div>` : "")}</div></li>
+    ${(() => { const SB = sigmetBrief(d, S.x, AIRPORTS), th = SB.filter(z => z.threat), rest = SB.filter(z => !z.threat);
+      const one = z => `<div class="det"><b>${esc(z.line)}</b><br>${esc(z.verdict)}<details class="small"><summary>texte brut</summary>${z.raws.map(r => `<code>${esc(r)}</code>`).join("<br>")}</details></div>`;
+      return `<ul class="checks"><li><span class="pill ${th.length ? "tem" : "ok"}">SIGMET</span><div>${th.length ? `${th.length} SIGMET à prendre en compte${th.map(one).join("")}` : SB.length ? "Aucun SIGMET sur ta route pendant le vol" : "Aucun SIGMET dans le dossier"}
+        ${rest.length ? `<details class="small"><summary>${rest.length} autre${rest.length > 1 ? "s" : ""} (hors créneau ou hors route)</summary>${rest.map(one).join("")}</details>` : ""}
+        <div class="det"><small>FIR traversées (log de nav) : ${esc((S.x?.routeFirs || []).join(", ") || "n/d")}. Position calculée sur la route directe départ → destination.</small></div></div></li>`; })()}
     <li><span class="pill ${d.windComp && d.windComp.head && d.windComp.kt >= 50 ? "tem" : "ok"}">vent</span><div>Vent moyen sur la route : ${d.windComp ? `<b>${d.windComp.kt} kt ${d.windComp.head ? "de face" : "arrière"}</b> (OFP)` : "non indiqué dans l'OFP"}</div></li>
     <li><span class="pill manuel">en route</span><div>Givrage / turbulence en route : à lire sur la coupe verticale${S.x?.chartPages?.xsec >= 0 ? "" : " (pas de coupe verticale dans ce dossier)"}</div></li></ul>
     ${S.x?.chartPages?.xsec >= 0 ? `<figure class="dfig"><img class="dchart" data-page="${S.x.chartPages.xsec}" alt="Coupe verticale le long de la route (dossier, page ${S.x.chartPages.xsec + 1})"><figcaption>Coupe verticale le long de la route · dossier p. ${S.x.chartPages.xsec + 1}</figcaption></figure>` : ""}
