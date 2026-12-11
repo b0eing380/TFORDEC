@@ -585,7 +585,7 @@ function wxRender() {
     <ol><li><a href="${esc(url)}">Ouvrir les METAR et TAF à jour</a> (s'ouvre dans le navigateur).</li>
     <li>Tout sélectionner, copier, revenir ici.</li><li>Coller ci-dessous.</li></ol>
     <textarea id="wxin" placeholder="Colle ici les METAR et TAF bruts">${esc(S.wxRaw || "")}</textarea></details>
-    ${S.wx ? `<p class="note">Météo collée à ${esc(S.wxAt)} (heure de l'appareil). Les âges sont calculés à l'ouverture de ce panneau.</p>` : ""}
+    ${S.wx ? `<p class="note">Météo du ${esc(S.wxAt)} (heure de l'appareil). Les âges sont calculés à l'ouverture de ce panneau.</p>` : ""}
     <table class="wx"><thead><tr><th>Terrain</th><th>METAR</th><th>TAF</th></tr></thead><tbody>${rows}</tbody></table>
     ${S.wxSrc && Object.keys(S.wxSrc).length ? `<details style="margin-top:10px"><summary>Réponse brute du connecteur (contrôle)</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(JSON.stringify(Object.fromEntries(Object.entries(S.wxSrc).map(([k, v]) => [k, v.raw ?? v.err])), null, 1))}</pre></details>` : ""}`;
   $("wxin").addEventListener("input", e => {
@@ -742,6 +742,27 @@ const ERRTXT = {
   blocked_by_policy: "Cet outil du connecteur n'est pas disponible ici.",
   held_export: "Les connecteurs ne sont pas disponibles pour cette page dans cette vue."
 };
+// Version GitHub : relais météo (Cloudflare Worker de la pilote) vers aviationweather.gov, adresse dans config.js
+const WXRELAY = typeof window.TFORDEC_WX_RELAY === "string" && /^https:\/\//.test(window.TFORDEC_WX_RELAY.trim()) ? window.TFORDEC_WX_RELAY.trim().replace(/\/+$/, "") : null;
+async function wxRelay() {
+  const st = wxStations(S.d, S.x, setImcGet(S.d)?.div).map(s => s.icao); S.wxSrc = {}; S.wxMsg = "Récupération aviationweather.gov en cours…"; wxRender();
+  try {
+    const parts = [];
+    for (let i = 0; i < st.length; i += 30) {
+      const r = await fetch(`${WXRELAY}/?ids=${st.slice(i, i + 30).join(",")}`, { cache: "no-store" });
+      if (!r.ok) throw new Error("réponse " + r.status);
+      parts.push(await r.text());
+    }
+    S.wxRaw = parts.join("\n"); S.wx = parseWxText(S.wxRaw);
+    const n = Object.keys(S.wx).length;
+    S.wxAt = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    S.wxMsg = `Météo aviationweather.gov récupérée à ${S.wxAt} : ${n} terrain${n > 1 ? "s" : ""} sur ${st.length}. Réappuie sur le nuage pour actualiser.`;
+  } catch (e) {
+    S.wxMsg = `Relais météo injoignable (${e.message || "réseau"}). Utilise le copier-coller ci-dessous.`; S.wxOpenPaste = true;
+  }
+  renderTabs(); if (current() === "briefing" || current() === "points") renderView();
+  wxRender();
+}
 // Version GitHub : CheckWX (clé gratuite dans config.js), lu directement depuis la page si CheckWX l'autorise
 const CHECKWX = typeof window.TFORDEC_CHECKWX === "string" && window.TFORDEC_CHECKWX.trim() ? window.TFORDEC_CHECKWX.trim() : null;
 async function wxCheckWx() {
@@ -767,9 +788,10 @@ async function wxCheckWx() {
 }
 async function wxAuto() {
   if (!S.d) { wxRender(); return; }
+  if (!mcpNs && WXRELAY) return wxRelay();
   if (!mcpNs && CHECKWX) return wxCheckWx();
   if (!mcpNs) { S.wxMsg = window.claude?.use ? "Récupération automatique indisponible dans cette vue : utilise le lien et le copier-coller ci-dessous."
-      : "Version GitHub : pas de connecteur météo. Utilise le lien et le copier-coller ci-dessous, ou ajoute une clé CheckWX gratuite dans config.js."; S.wxOpenPaste = true; wxRender(); return; }
+      : "Version GitHub : relais météo non configuré (config.js). En attendant, utilise le lien et le copier-coller ci-dessous."; S.wxOpenPaste = true; wxRender(); return; }
   const st = wxStations(S.d, S.x, setImcGet(S.d)?.div); S.wxSrc = {}; S.wxMsg = `Récupération en cours (0/${st.length})…`; wxRender();
   const parts = []; let n = 0, fatal = null;
   for (const s of st) {
