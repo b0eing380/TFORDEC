@@ -174,8 +174,9 @@ export function rwyHeading(AIRPORTS, icao, rwy) {
   const ap = AIRPORTS?.[icao];
   for (const r of ap?.r || []) {
     if (r[6] === null || r[6] === undefined) continue;
-    if (r[0] === rwy) return { hdg: r[6], src: "cap vrai OurAirports" };
-    if (r[1] === rwy) return { hdg: (r[6] + 180) % 360, src: "cap vrai OurAirports" };
+    const src = r[7]?.src === "eAIP" ? "QFU vrai eAIP" : "cap vrai OurAirports";
+    if (r[0] === rwy) return { hdg: r[6], src };
+    if (r[1] === rwy) return { hdg: r[7]?.he ?? (r[6] + 180) % 360, src };
   }
   const n = parseInt(rwy, 10);
   return Number.isFinite(n) ? { hdg: (n * 10) % 360, src: "désignation de piste" } : null;
@@ -342,7 +343,7 @@ export function runChecks(d, c, g, opts = {}) {
       if (!pg?.rwy) continue;
       // OM-B 1.5 : largeur de piste ≥ 11 m, altitude-pression ≤ 10 000 ft
       const rw = (AP[pg.airport]?.r || []).find(r => r[0] === pg.rwy || r[1] === pg.rwy);
-      if (rw && rw[3]) add(G5, `Largeur de piste ${pg.airport} RWY ${pg.rwy} ≥ 11 m`, rw[3] >= 11 ? "ok" : "alerte", `${rw[3]} m (OurAirports, non officiel) ; OM-B 1.5`);
+      if (rw && rw[3]) add(G5, `Largeur de piste ${pg.airport} RWY ${pg.rwy} ≥ 11 m`, rw[3] >= 11 ? "ok" : "alerte", `${rw[3]} m (${rw[7]?.src === "eAIP" ? "eAIP AD 2.12" : "OurAirports, non officiel"}) ; OM-B 1.5`);
       if (pg.elev !== null && pg.elev !== undefined) {
         const pa = pg.qnh ? Math.round(pg.elev + 27 * (1013.25 - pg.qnh)) : null;
         add(G5, `Altitude-pression ${pg.airport} ≤ 10 000 ft`, (pa ?? pg.elev) <= 10000 ? "ok" : "alerte",
@@ -554,7 +555,7 @@ export function temChecks(d, x, AIRPORTS, ABM, nb, FICHES) {
     const longest = Math.max(...ap.r.map(r => r[2]));
     const short = ap.r.filter(r => r[2] < 1000).map(r => `${r[0]}/${r[1]} ${r[2]} m`);
     add(`Piste < 1000 m — ${icao} (${role})`, longest < 1000,
-      `Plus longue piste ${longest} m. ${short.length ? "Pistes de moins de 1000 m : " + short.join(", ") + " (selon la piste en service). " : ""}Source OurAirports, non officielle${x.wxRwy[icao] ? " ; désignations du dossier : " + x.wxRwy[icao].join(" ") : ""}.`);
+      `Plus longue piste ${longest} m. ${short.length ? "Pistes de moins de 1000 m : " + short.join(", ") + " (selon la piste en service). " : ""}Source ${ap.src === "eAIP" ? "eAIP AD 2.12" : "OurAirports, non officielle"}${x.wxRwy[icao] ? " ; désignations du dossier : " + x.wxRwy[icao].join(" ") : ""}.`);
   }
   // Catégorie C
   for (const [k, lab] of [["dep", "départ"], ["dest", "destination"], ["alt1", "dégagement 1"], ["alt2", "dégagement 2"]]) {
@@ -970,7 +971,7 @@ export function setImcSite(icao, ap, m, t, a, b) {
     if (below(e)) { if (!t) res.status = "alerte"; else if (res.status === "ok") res.status = "manuel"; }
   }
   if (res.rwyOk === false) res.status = "alerte";
-  res.parts.unshift(lng === null ? "Piste : longueur inconnue (terrain absent de la base)" : `Piste la plus longue ${lng} m ${lng >= M.rwy ? "≥" : "<"} ${M.rwy} m (OurAirports, non officiel)`);
+  res.parts.unshift(lng === null ? "Piste : longueur inconnue (terrain absent de la base)" : `Piste la plus longue ${lng} m ${lng >= M.rwy ? "≥" : "<"} ${M.rwy} m (${ap?.src === "eAIP" ? "eAIP AD 2.12" : "OurAirports, non officiel"})`);
   if (lng === null && res.status === "ok") res.status = "manuel";
   return res;
 }

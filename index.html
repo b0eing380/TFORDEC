@@ -148,23 +148,23 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261211l"></script>
+<script src="config.js?v=20261211m"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261211l";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211l";
-import { AIRPORTS } from "./airports.js?v=20261211l";
-import { ABM } from "./abm.js?v=20261211l";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211l";
-import { FICHES } from "./fiches.js?v=20261211l";
+import { pdfPagesText } from "./text.js?v=20261211m";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211m";
+import { AIRPORTS } from "./airports.js?v=20261211m";
+import { ABM } from "./abm.js?v=20261211m";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211m";
+import { FICHES } from "./fiches.js?v=20261211m";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261211l").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261211l";
-import { TEMPLATE_B64 } from "./template.js?v=20261211l";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211l";
-import * as pdfjsLib from "./pdfjs.js?v=20261211l";
+import("./iac.js?v=20261211m").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261211m";
+import { TEMPLATE_B64 } from "./template.js?v=20261211m";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211m";
+import * as pdfjsLib from "./pdfjs.js?v=20261211m";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211l";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211m";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -247,6 +247,7 @@ async function rebuild() {
   if (!S.d) { renderTabs(); renderView(); return; }
   const d = S.d;
   const opts = { refuel: REFUELEU, refuelSource: REFUELEU_SOURCE, setImcManual: d.setImc ? null : setImcGet(d), depElev: S.x?.elev?.[d.dep] ?? null, airports: AIRPORTS, x: S.x };
+  applyAipRunways();
   enRouteSites(d);
   S.nb = notamBrief(d, S.x, S.notams || []);
   try { opts.siteOk = siteOkMap(); } catch { opts.siteOk = {}; }
@@ -638,6 +639,17 @@ async function setopsOcr() {
   } catch (e) { toast(`Carte SETOPS : ${e.message || e}`); }
   S.ocrBusy = false;
 }
+// Pistes de l'eAIP (AD 2.12 / 2.13) à la place d'OurAirports pour les terrains lus ; l'original est gardé
+const AIRPORTS_OA = {};
+function applyAipRunways() {
+  if (!IAC) return;
+  for (const k of Object.keys(localStorage || {})) {
+    const m = /^tfordec-iac-([A-Z0-9]{4})-(.+)$/.exec(k); if (!m || m[2] !== airacFolder().id) continue;
+    const c = iacCached(m[1]); if (!c?.rwys?.length) continue;
+    const ic = m[1], base = AIRPORTS_OA[ic] || AIRPORTS[ic]; if (!AIRPORTS_OA[ic] && AIRPORTS[ic]) AIRPORTS_OA[ic] = AIRPORTS[ic];
+    AIRPORTS[ic] = { ...(base || {}), src: "eAIP", r: c.rwys.map(p => [p.le.rwy, p.he.rwy, p.le.len, p.le.wid, "AIP", 1, p.le.brg, { src: "eAIP", he: p.he.brg, le: p.le, hd: p.he }]) };
+  }
+}
 // Terrain SETOPS « bon » : landing site accessible (table 18) et aucune fermeture repérée dans ses NOTAM
 function siteOkMap() {
   const out = {}, si = setImcSites();
@@ -681,6 +693,7 @@ async function iacFetch(ic) {
   const f = airacFolder(), page = `${f.path}FR-AD-2.${ic}-fr-FR.html`;
   const r = await fetch(siaUrl(page), { cache: "no-store" }); if (!r.ok) throw new Error(`page AD 2 ${ic} : réponse ${r.status}`);
   const html = await r.text();
+  let rwys = null; try { rwys = IAC.aipRunways(html, ic); } catch {}
   const files = [...new Set([...html.matchAll(new RegExp(`(AD_2_${ic}_IAC_RWY(\\w+?)_[A-Z0-9_]+?)\\.pdf`, "g"))].map(m => m[1]))].filter(n => !/_AR(_|$)/.test(n));
   const ina = files.filter(n => /_INA_/.test(n)), fna = files.filter(n => !/_INA_/.test(n));
   const charts = []; let msa = null;
@@ -698,15 +711,15 @@ async function iacFetch(ic) {
       charts.push({ file, rwy, list: m.list || [], err: m.err || null });
     } catch (e) { charts.push({ file, rwy, list: [], err: e.message }); }
   }
-  const o = { at: Date.now(), airac: f.id, folder: f.path, charts, msa };
+  const o = { at: Date.now(), airac: f.id, folder: f.path, charts, msa, rwys };
   store.set(iacKey(ic, f.id), JSON.stringify(o));
   return o;
 }
-if (window.TFORDEC_DEBUG) window.__T = { S, iacLoadAll: (...a) => iacLoadAll(...a), renderView: () => renderView() };
+if (window.TFORDEC_DEBUG) window.__T = { S, iacLoadAll: (...a) => iacLoadAll(...a), renderView: () => renderView(), AIRPORTS };
 async function iacLoadAll(force = false) {
   if (!WXRELAY || !S.d || !IAC) return;
   S.iacTried = S.iacTried || new Set();
-  const d = S.d, list = [...new Set([d.dep, d.dest, d.alt1, d.alt2, d.fpl?.talt].filter(ic => ic && /^LF/.test(ic)))].filter(ic => force || (!iacCached(ic) && !S.iacTried.has(ic)));
+  const d = S.d, list = [...new Set([d.dep, d.dest, d.alt1, d.alt2, d.fpl?.talt, ...(setImcOf(d, { setImcManual: d.setImc ? null : setImcGet(d) })?.diversions || [])].filter(ic => ic && /^LF/.test(ic)))].filter(ic => force || (!iacCached(ic) && !S.iacTried.has(ic)));
   list.forEach(ic => S.iacTried.add(ic));
   if (!list.length) return;
   S.iacMsg = `Lecture des cartes d'approche eAIP France (${list.join(", ")})…`; toast(S.iacMsg);

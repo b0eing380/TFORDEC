@@ -153,3 +153,49 @@ export function iacMsa(words) {
   if (!alts.length) return null;
   return { msa: Math.max(...alts), sectors: [...new Set(alts)].sort((a, b) => a - b), r25: has25 };
 }
+
+// ---------- Pistes depuis la page AD 2 de l'eAIP France : AD 2.12 (QFU vrai, dimensions) et AD 2.13 (distances déclarées) ----------
+const clean = h => h.replace(/<(del|s|strike)\b[\s\S]*?<\/\1>/gi, " ")
+  .replace(/<(\w+)\b[^>]*class="[^"]*(?:Deleted|deleted)[^"]*"[^>]*>[\s\S]*?<\/\1>/g, " ");
+const cellsOf = tr => tr.split(/<t[dh]\b[^>]*>/i).slice(1).map(c => c.split(/<\/t[dh]>/i)[0].replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&deg;/g, "°").replace(/\s+/g, " ").trim());
+function section(html, ic, n) {
+  // la rubrique « AD 2.n » suivie d'un tableau (on saute les occurrences du sommaire)
+  const re = new RegExp(`${ic}\\s*AD\\s*2\\.${n}\\b|AD\\s*2\\.${n}\\b`, "g"); let m;
+  while ((m = re.exec(html))) {
+    const rest = html.slice(m.index), next = rest.slice(10).search(new RegExp(`AD\\s*2\\.${n + 1}\\b`));
+    const seg = next > 0 ? rest.slice(0, next + 10) : rest.slice(0, 60000);
+    if (/<table\b/i.test(seg) && /<tr\b/i.test(seg)) return seg;
+  }
+  return "";
+}
+export function aipRunways(html0, ic) {
+  const html = clean(html0), D = /^(\d{2}[LRC]?)$/;
+  const rows12 = section(html, ic, 12).split(/<tr\b/i).slice(1).map(cellsOf);
+  const ends = {};
+  for (const c of rows12) {
+    const k = c.findIndex(x => D.test(x)); if (k < 0) continue;
+    const txt = c.slice(k + 1).join(" | ");
+    const b = /(\d{3}(?:[.,]\d{1,2})?)\s*°/.exec(txt), dm = /(\d{3,4})\s*[x×X]\s*(\d{2,3})\b/.exec(txt);
+    if (!b || !dm || ends[c[k]]) continue;
+    ends[c[k]] = { rwy: c[k], brg: +b[1].replace(",", "."), len: +dm[1], wid: +dm[2] };
+  }
+  for (const c of section(html, ic, 13).split(/<tr\b/i).slice(1).map(cellsOf)) {
+    const k = c.findIndex(x => D.test(x)); if (k < 0 || !ends[c[k]] || ends[c[k]].tora) continue;
+    const v = c.slice(k + 1).map(x => /^(\d{3,4})$/.exec(x) ? +x : /^(NIL|-|–)$/i.test(x) ? null : undefined).filter(x => x !== undefined);
+    if (v.length >= 4) Object.assign(ends[c[k]], { tora: v[0], toda: v[1], asda: v[2], lda: v[3] });
+  }
+  // paires de seuils opposés, vérifiées : désignations à 18 d'écart, QFU à 180° ± 3°, même longueur
+  const num = r => parseInt(r, 10), side = r => r.slice(2), opp = { L: "R", R: "L", C: "C", "": "" };
+  const pairs = [], used = new Set();
+  for (const a of Object.values(ends)) {
+    if (used.has(a.rwy)) continue;
+    const b = Object.values(ends).find(e => !used.has(e.rwy) && e !== a && (num(e.rwy) - num(a.rwy) + 36) % 36 === 18 && side(e.rwy) === opp[side(a.rwy)]);
+    if (!b) continue;
+    const d = Math.abs((((b.brg - a.brg) % 360) + 360) % 360 - 180);   // écart à 180°
+    if (d > 3 || a.len !== b.len) continue;
+    const [lo, hi] = num(a.rwy) < num(b.rwy) ? [a, b] : [b, a];
+    used.add(a.rwy); used.add(b.rwy);
+    pairs.push({ le: lo, he: hi });
+  }
+  return pairs.length ? pairs : null;
+}
