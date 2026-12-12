@@ -193,24 +193,24 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261213b"></script>
+<script src="config.js?v=20261213c"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261213b";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks, parseFuelRegime } from "./parse.js?v=20261213b";
-import { AIRPORTS } from "./airports.js?v=20261213b";
-import { ABM } from "./abm.js?v=20261213b";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261213b";
-import { FICHES } from "./fiches.js?v=20261213b";
-import { guruPlan, fmtWind } from "./guru.js?v=20261213b";
+import { pdfPagesText } from "./text.js?v=20261213c";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks, parseFuelRegime } from "./parse.js?v=20261213c";
+import { AIRPORTS } from "./airports.js?v=20261213c";
+import { ABM } from "./abm.js?v=20261213c";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261213c";
+import { FICHES } from "./fiches.js?v=20261213c";
+import { guruPlan, fmtWind } from "./guru.js?v=20261213c";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261213b").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261213b";
-import { TEMPLATE_B64 } from "./template.js?v=20261213b";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261213b";
-import * as pdfjsLib from "./pdfjs.js?v=20261213b";
+import("./iac.js?v=20261213c").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261213c";
+import { TEMPLATE_B64 } from "./template.js?v=20261213c";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261213c";
+import * as pdfjsLib from "./pdfjs.js?v=20261213c";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261213b";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261213c";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -324,7 +324,7 @@ function aipCoverage() {
     <table class="f18" style="margin-top:10px"><tr><th>Pays</th><th>Source</th><th>Contenu</th></tr>${AIP_COUNTRIES.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></details>`;
 }
 // Vue satellite du départ et zones d'atterrissage forcé (panne moteur sous la TOSA) : OSM via le relais, image Mapbox
-let SM = null; import("./safemap.js?v=20261213b").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
+let SM = null; import("./safemap.js?v=20261213c").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
 const MAPBOX = typeof window.TFORDEC_MAPBOX === "string" && /^pk\./.test(window.TFORDEC_MAPBOX.trim()) ? window.TFORDEC_MAPBOX.trim() : null;
 const smKey = (ic, rwy, w) => `tfordec-smap3-${ic}-${rwy}-${w && w.dir !== null ? Math.round(w.dir / 10) + "/" + Math.round(w.kt / 5) : "x"}`;   // v3 : champs orientés, vent
 function smRunway(d) {
@@ -952,7 +952,7 @@ async function setopsOcr() {
 const AIRPORTS_OA = {};
 // Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
 let DEM = null;
-import("./de-data.js?v=20261213b").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+import("./de-data.js?v=20261213c").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
 const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
 const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
 const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");
@@ -1555,7 +1555,8 @@ const guruKey = () => `tfordec-guru-${S.d?.callsign || ""}-${S.d?.date || ""}`;
 const guruPickKey = ic => `${guruKey()}-rwy-${ic}`;
 function guruMasses() {
   let m = {}; try { m = JSON.parse(store.get(guruKey()) || "{}"); } catch {}
-  return { tow: Number.isFinite(m.tow) ? m.tow : S.d.tow, ldw: Number.isFinite(m.ldw) ? m.ldw : S.d.ldw, edited: Number.isFinite(m.tow) || Number.isFinite(m.ldw) };
+  const trip = Number.isFinite(S.d.tow) && Number.isFinite(S.d.ldw) ? S.d.tow - S.d.ldw : null, tow = Number.isFinite(m.tow) ? m.tow : S.d.tow;
+  return { tow, ldw: Number.isFinite(tow) && trip !== null ? tow - trip : S.d.ldw, trip, edited: Number.isFinite(m.tow) };   // LW = TOW − (TOW − LW de l'OFP)
 }
 function guruShow() { const b = $("gurup"); b.hidden = false; guruRender(); b.scrollIntoView({ block: "start" }); }
 function guruRender() {
@@ -1581,20 +1582,23 @@ function guruRender() {
   const card = (r, i) => `<div class="gcard"><h4>${esc(r.role)} · ${esc(r.icao)} · ETA ${hm(r.t0)}</h4>
     <table><tr><th>Wind</th><th>OAT</th><th>QNH</th><th>LM</th><th>Landing Flaps</th><th>Runway</th></tr>
     <tr><td class="v">${r.wind ? fmtWind({ ...r.wind, gust: null }) : "—"}</td><td class="v">${num(r.mv.oat)}</td><td class="v">${num(r.mv.qnh)}</td><td class="v">${num(r.mass)}</td><td class="v">${r.flaps ?? "—"}</td><td class="v">${r.wet === null ? "?" : r.contam ? "à évaluer" : r.wet ? "WET" : "DRY"}</td></tr></table>
+    ${r.timing.length ? r.timing.map(t => `<p class="det bad">${esc(t)}</p>`).join("") : ""}
     <p class="det">${rwyLine(r, true)}</p>
     <p class="det">Vent : ${esc(r.wsrc)} ; vents du créneau : ${windsTxt(r)}. OAT et QNH : dernier METAR (${srcTxt(r)}). Volets : ${esc(r.flapsWhy)}. État de piste : ${rcTxt(r)}.</p></div>`;
   box.innerHTML = `<h2>Add to Guru ?</h2>
     <p class="gsum"><b>${esc(d.ppsId || d.callsign)}</b> · ${esc(d.reg || d.regOfp)} · ${esc(d.dep)} → ${esc(d.dest)} · STD ${hm(P.std)} · STA ${hm(P.sta)}${P.alts.length ? ` · dégagements ${P.alts.map(a => esc(a.icao)).join(", ")}` : ""}</p>
     ${wxOld ? `<p class="det warn">Certaines valeurs viennent de la météo du dossier : touche le nuage pour la mettre à jour avant d'envoyer.</p>` : ""}
+    ${(() => { const tn = [P.dep, P.dest, ...P.alts].flatMap(r => r.timing); return tn.length ? `<div class="gcard"><h4 class="bad">Météo hors période du vol</h4>${tn.map(t => `<p class="det">${esc(t)}</p>`).join("")}<p class="det">Les valeurs ci-dessous ne correspondent pas forcément aux heures du vol : mets la météo à jour (nuage) ou vérifie dans Guru2.</p></div>` : ""; })()}
     <h3>Masses</h3>
     <div class="gmass"><label>T/O Mass (lb)<input type="number" inputmode="numeric" id="gtow" value="${num(ms.tow)}"></label>
-      <label>Landing Mass destination (lb)<input type="number" inputmode="numeric" id="gldw" value="${num(ms.ldw)}"></label>
+      <label>Landing Mass destination (lb)<input type="text" id="gldw" value="${num(ms.ldw)}" readonly></label>
       ${ms.edited ? `<button type="button" class="btn" id="gmreset">Revenir à l'OFP</button>` : ""}</div>
-    <p class="det">${ms.edited ? "Masses saisies." : `Masses prévues de l'OFP (TOW ${num(d.tow)}, LW ${num(d.ldw)}) : remplace-les par celles de Taillog si elles diffèrent.`} Dégagements : ${num(P.alts[0]?.mass ?? null)} lb (masse destination arrondie à la centaine inférieure).</p>
+    <p class="det">${ms.edited ? `T/O Mass saisie (OFP : ${num(d.tow)} lb).` : `T/O Mass prévue de l'OFP : remplace-la par la masse réelle (carburant, passagers de dernière minute) si elle diffère.`} Landing Mass = T/O Mass − ${num(ms.trip)} lb (écart TOW − LW de l'OFP). Dégagements : ${num(P.alts[0]?.mass ?? null)} lb (Landing Mass arrondie à la centaine inférieure).</p>
     <h3>Envoyé par le lien</h3>
     <table><tr><th></th><th>Wind</th><th>OAT</th><th>QNH</th><th>Mass</th></tr>
       <tr><td>Takeoff ${esc(d.dep)}</td><td class="v">${P.dep.mv.wind ? fmtWind({ ...P.dep.mv.wind, gust: null }) : "—"}</td><td class="v">${num(P.dep.mv.oat)}</td><td class="v">${num(P.dep.mv.qnh)}</td><td class="v">${num(ms.tow)}</td></tr>
       <tr><td>LDG Dispatch ${esc(d.dest)}</td><td class="v">${P.dest.wind ? fmtWind({ ...P.dest.wind, gust: null }) : "—"}</td><td class="v">${num(P.dest.mv.oat)}</td><td class="v">${num(P.dest.mv.qnh)}</td><td class="v">${num(ms.ldw)}</td></tr></table>
+    ${P.dep.timing.map(t => `<p class="det bad">${esc(t)}</p>`).join("")}
     <p class="det">Takeoff : dernier METAR ${esc(d.dep)} (${srcTxt(P.dep)}). ${rwyLine(P.dep, false)}. Reland : Guru2 reprend la masse au décollage.</p>
     <div class="ggo">${destNeedsPick ? `<span class="btn primary off" aria-disabled="true">Choisis d'abord la piste de ${esc(d.dest)} ci-dessous</span>` : `<a class="btn primary" href="${esc(P.url)}" id="ggo">Oui, créer le vol dans Guru2</a>`}
       <button type="button" class="btn" id="gcopy">Copier le lien</button><button type="button" class="btn" id="gclose">Fermer</button></div>
@@ -1602,8 +1606,8 @@ function guruRender() {
     <p class="det">Le lien de Guru2 ne prend ni la piste, ni les volets, ni l'état de piste, ni la météo et la masse des dégagements.</p>
     ${card(P.dest)}${P.alts.map(card).join("")}
     <p class="det">Règles : vent et état de piste au pire cas ETA −1 h/+1 h, tous groupes du TAF (OM-A 8.1.2.4.6, note [1]) ; volets 40 si LDA &lt; 1200 m et travers ≤ 15 kt rafales comprises, sinon 15 ; vent arrière max 10 kt, travers max 25 kt en volets 15 (OM-B 1.11). Vérifie puis Approve dans Guru2.</p>`;
-  const save = () => { const tow = parseFloat($("gtow").value), ldw = parseFloat($("gldw").value); store.set(guruKey(), JSON.stringify({ tow: Number.isFinite(tow) ? tow : undefined, ldw: Number.isFinite(ldw) ? ldw : undefined })); guruRender(); };
-  $("gtow").addEventListener("change", save); $("gldw").addEventListener("change", save);
+  const save = () => { const tow = parseFloat($("gtow").value); store.set(guruKey(), JSON.stringify({ tow: Number.isFinite(tow) ? tow : undefined })); guruRender(); };
+  $("gtow").addEventListener("change", save);
   $("gmreset")?.addEventListener("click", () => { store.set(guruKey(), "{}"); guruRender(); });
   $("gclose").addEventListener("click", () => { box.hidden = true; });
   $("gcopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(P.url); toast("Lien Guru2 copié"); } catch { toast("Copie refusée"); } });

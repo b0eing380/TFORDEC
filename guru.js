@@ -63,7 +63,7 @@ export function tafWinds(text, a, b) {
   const addW = (w, g) => { if (!w) return; const k = fmtWind(w); if (!out.has(k)) out.set(k, { ...w, by: lab(g) }); };
   const addX = g => { for (const t of g.wx) if (!wx.has(t)) wx.set(t, lab(g)); };
   const lo = Math.max(a, v0), hi = Math.min(b, v1);
-  if (lo > hi) return { none: true, covered: false, winds: [], wx: [] };
+  if (lo > hi) return { none: true, covered: false, winds: [], wx: [], v0, v1 };
   for (let T = lo; T <= hi; T += 5 * 6e4) {
     // conditions établies : partie initiale, puis FM (remplace tout) et BECMG (pendant le changement : ancien et nouveau)
     let cw = { w: G[0].wind, g: G[0] }, cx = { x: G[0], wx: G[0].wx }, trans = [];
@@ -78,7 +78,34 @@ export function tafWinds(text, a, b) {
     for (const g of G) if (/TEMPO|PROB/.test(g.kind) && T >= g.a && T < g.b) { addW(g.wind, g); addX(g); }
   }
   const wet = [...wx.keys()];
-  return { covered: v0 <= a && v1 >= b, winds: [...out.values()], wx: wet.map(t => `${t} (${wx.get(t)})`), wet: wet.length > 0, contam: wet.some(t => CONTAM.test(t)) };
+  return { v0, v1, covered: v0 <= a && v1 >= b, winds: [...out.values()], wx: wet.map(t => `${t} (${wx.get(t)})`), wet: wet.length > 0, contam: wet.some(t => CONTAM.test(t)) };
+}
+
+// Heure d'un groupe JJHHMM, ramenée au mois le plus proche de l'heure de référence
+export function ddhhmmMs(s, ref) {
+  const R = new Date(ref); let best = null;
+  for (const dm of [-1, 0, 1]) { const t = Date.UTC(R.getUTCFullYear(), R.getUTCMonth() + dm, +s.slice(0, 2), +s.slice(2, 4), +s.slice(4, 6)); if (best === null || Math.abs(t - ref) < Math.abs(best - ref)) best = t; }
+  return best;
+}
+const dh = t => { const x = new Date(t).toISOString(); return `${x.slice(8, 10)}/${x.slice(5, 7)} ${x.slice(11, 16)}Z`; };
+const dur = ms => { const m = Math.round(Math.abs(ms) / 6e4), h = Math.floor(m / 60); return h >= 24 ? `${Math.floor(h / 24)} j ${h % 24} h` : h ? `${h} h ${String(m % 60).padStart(2, "0")}` : `${m} min`; };
+// Météo hors de la période du vol : TAF qui ne couvre pas le créneau, METAR trop ancien ou postérieur au vol
+// METAR : signalé s'il est observé plus de 2 h avant l'ETD, ou plus d'1 h après l'heure du terrain (ETD ou ETA)
+export function timingNotes(icao, w, tw, a, b, etd, t0, landing) {
+  const out = [];
+  if (w.m?.time) {
+    const o = ddhhmmMs(w.m.time, t0);
+    if (o < etd - 2 * 36e5) out.push(`METAR ${icao} du ${dh(o)} : ${dur(etd - o)} avant le départ prévu (${dh(etd)})`);
+    else if (o > t0 + 36e5) out.push(`METAR ${icao} du ${dh(o)} : ${dur(o - t0)} après l'heure prévue au terrain (${dh(t0)})`);
+  }
+  if (landing) {
+    if (!w.t) out.push(`Pas de TAF ${icao}`);
+    else if (!tw) out.push(`TAF ${icao} illisible (pas de période de validité)`);
+    else if (tw.none) out.push(tw.v1 < a ? `TAF ${icao} trop ancien : valable ${dh(tw.v0)} → ${dh(tw.v1)}, il se termine ${dur(a - tw.v1)} avant le créneau ${dh(a)} → ${dh(b)}`
+      : `TAF ${icao} trop en avance : valable ${dh(tw.v0)} → ${dh(tw.v1)}, il commence ${dur(tw.v0 - b)} après le créneau ${dh(a)} → ${dh(b)}`);
+    else if (!tw.covered) out.push(`TAF ${icao} valable ${dh(tw.v0)} → ${dh(tw.v1)} : ne couvre pas ${tw.v0 > a ? `le début du créneau (${dh(a)} → ${dh(tw.v0)})` : ""}${tw.v0 > a && tw.v1 < b ? " ni " : ""}${tw.v1 < b ? `la fin du créneau (${dh(tw.v1)} → ${dh(b)})` : ""}`);
+  }
+  return out;
 }
 
 // Composantes d'un vent sur un cap vrai de piste (VRB : tout est pris défavorable)
@@ -167,8 +194,9 @@ export function guruPlan(d, wxOf, AIRPORTS, etd, eta, masses, picks = {}) {
     } else if (mv.wind) { winds = [{ ...mv.wind, by: "METAR" }]; wsrc = "dernier METAR"; }
     else wsrc = "pas de METAR";
     const pr = pickRunway(ends, winds, picks[icao]);
+    const timing = timingNotes(icao, w, tw, t0 - H, t0 + H, etd, t0, landing);
     const sel = pr.sel || null;
-    return { icao, role, t0, w, mv, winds, wsrc, tw, wet: landing ? (tw && !tw.none ? tw.wet : null) : null, contam: tw?.contam || false,
+    return { icao, role, t0, w, mv, winds, wsrc, tw, timing, wet: landing ? (tw && !tw.none ? tw.wet : null) : null, contam: tw?.contam || false,
       pr, rwy: pr.rwy, sel, wind: sel?.worst?.w || winds[0] || null, flaps: landing ? flapsFor(sel) : null, flapsWhy: landing ? flapsWhy(sel) : "" };
   };
   const dep = station(d.dep, "Takeoff", etd, false);
