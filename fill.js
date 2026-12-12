@@ -18,7 +18,7 @@ export async function fillNoteSheet(PDFLib, templateBytes, d, c, g, opts = {}) {
   const doc = await PDFDocument.load(templateBytes);
   const page = doc.getPage(0);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const blue = rgb(0.05, 0.15, 0.55), green = rgb(0.05, 0.5, 0.15);
+  const blue = rgb(0, 0, 0), green = rgb(0.05, 0.5, 0.15);   // encre noire (« blue » gardé comme nom)
   const txt = (x, top, s, size = 9) => { if (s !== null && s !== undefined && s !== "") page.drawText(String(s), { x, y: H - top, size, font: bold, color: blue }); };
   const ring = (box) => {
     const [x0, x1, t0, t1] = box;
@@ -29,13 +29,13 @@ export async function fillNoteSheet(PDFLib, templateBytes, d, c, g, opts = {}) {
     if (set[v]) ring(set[v]); else txt(fallbackX, fallbackTop, v, 8);
   };
 
-  // Code OACI entouré si le terrain est dans la liste ReFuelEU
+  // Code OACI suivi de « EU » en exposant si le terrain est dans la liste ReFuelEU
   const icao = (x, top, s, size = 9) => {
     if (!s) return;
     txt(x, top, s, size);
     if (opts.refuel && opts.refuel.has(s)) {
       const w = bold.widthOfTextAtSize(s, size);
-      page.drawEllipse({ x: x + w / 2, y: H - top + size * 0.35, xScale: w / 2 + 3, yScale: size * 0.72, borderColor: blue, borderWidth: 1.2 });
+      page.drawText("EU", { x: x + w + 1, y: H - top + size * 0.45, size: size * 0.55, font: bold, color: blue });
     }
   };
   // En-tête
@@ -65,6 +65,11 @@ export async function fillNoteSheet(PDFLib, templateBytes, d, c, g, opts = {}) {
     const v = d.refuelEuLb ?? (Number.isFinite(d.taxi) && Number.isFinite(d.trip) ? Math.ceil(0.9 * (d.taxi + d.trip)) : null);
     if (v !== null) txt(462.0, 337.0, `Mini refuel ReFuelEU ${d.dep} : ${v} lb${d.refuelEuLb == null ? " (90 % taxi + trip)" : ""}`, 9);
   }
+  // Fréquences (OurAirports) : ATIS départ, clairance départ (DEL, sinon GND, sinon TWR), ATIS arrivée
+  const fq = opts.freq || {};
+  if (fq.dep?.atis) txt(86.0, 139.0, fq.dep.atis, 9);
+  if (fq.dep?.clr) txt(232.0, 139.0, `${fq.dep.clr.kind} ${fq.dep.clr.mhz}`, 9);
+  if (fq.dest?.atis) txt(496.0, 62.5, fq.dest.atis, 9);
   // ATC CLEARANCE (départ) : premier point de la route du plan de vol
   if (d.firstPoint) txt(170.0, 153.0, d.firstPoint, 9);
   // ATC CLEARANCE (arrivée, page de droite) : dernier point de la route, coin bas gauche de la case

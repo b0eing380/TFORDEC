@@ -162,7 +162,7 @@ export function parseGuru(raws) {
     if (/\nTakeoff\n/.test(r)) {
       g.pages.takeoff = { airport, icing, rwy: m1(/\nTakeoff\n(\w+)/, r), flaps: num(m1(/\nFlaps\n(\d+)/, r)),
         vr: num(m1(/\nVR\n(\d+)/, r)), tora: num(m1(/\nTORA\n(\d+) m/, r)), torque: m1(/\nTorque\n([\d.]+) psi/, r), todr: num(m1(/\nTODR\n(\d+) m/, r)),
-        atom: num(m1(/\nATOM\n(\d+) lb/, r)), wind: m1(/Wind\s*\n?\s*([0-9VRB]{3}\/\d+)\s*kt/, r), oat: num(m1(/OAT\s*\n?\s*(-?\d+) ?°C/, r)), qnh: num(m1(/QNH\s*\n?\s*(\d{3,4}) ?hPa/, r)), elev: num(m1(/AD elev\s*\n?\s*(-?\d+) ft/i, r)) };
+        atom: num(m1(/\nATOM\n(\d+) lb/, r)), toda: num(m1(/\nTODA\n(\d+) m/, r)), asda: num(m1(/\nASDA\n(\d+) m/, r)), slope: m1(/\nSlope\n(-?[\d.]+)/, r), vy: num(m1(/\nVy\n(\d+)/, r)), wind: m1(/Wind\s*\n?\s*([0-9VRB]{3}\/\d+)\s*kt/, r), oat: num(m1(/OAT\s*\n?\s*(-?\d+) ?°C/, r)), qnh: num(m1(/QNH\s*\n?\s*(\d{3,4}) ?hPa/, r)), elev: num(m1(/AD elev\s*\n?\s*(-?\d+) ft/i, r)) };
     }
     // une page peut contenir plusieurs blocs (ex. 2 « Dispatch Alternate ») : on découpe par titre
     for (const [k, title] of [["landing", "Dispatch Landing"], ["alternate", "Dispatch Alternate"], ["reland", "Reland"]]) {
@@ -171,7 +171,8 @@ export function parseGuru(raws) {
         const pg = { airport: m1(/\n([A-Z0-9]{4}) \/ [A-Z0-9]{3}\n/, b), icing: m1(/Icing conditions\n(YES|NO)/, b), rwy: m1(new RegExp(title + "\\n(\\w+)"), b), flaps: num(m1(/\nLand Flaps\n(\d+)/, b)),
           vapp: num(m1(/\nVapp\n(\d+)/, b)), lda: num(m1(/\nLDA\n(\d+) m/, b)), ldr: num(m1(/\nLDR\n(\d+) m/, b)), lm: num(m1(/\n(?:LM|ALM)\n(\d+) lb/, b)),
           wind: m1(/\nWind\n?\s*([0-9VRB]{3}\/\d+) ?kt/, b) || m1(/Wind ([0-9VRB]{3}\/\d+) kt/, b),
-          oat: num(m1(/OAT\s*\n?\s*(-?\d+) ?°C/, b)), qnh: num(m1(/QNH\s*\n?\s*(\d{3,4}) ?hPa/, b)), elev: num(m1(/AD elev\s*\n?\s*(-?\d+) ft/i, b)), rwyCond: m1(/\nRunway\n?\s*([A-Z0-9 -]+?)\n/, b) };
+          oat: num(m1(/OAT\s*\n?\s*(-?\d+) ?°C/, b)), qnh: num(m1(/QNH\s*\n?\s*(\d{3,4}) ?hPa/, b)), elev: num(m1(/AD elev\s*\n?\s*(-?\d+) ft/i, b)), rwyCond: m1(/\nRunway\n?\s*([A-Z0-9 -]+?)\n/, b),
+          ld: num(m1(/\nLD\n(\d+) m/, b)), maxPct: num(m1(/using max (\d+)% of LDA/, b)) };   // LD : distance brute ; facteur OPReg (max % de la LDA)
         if (k === "alternate") (g.pages.alternates ||= []).push(pg); else if (!g.pages[k]) g.pages[k] = pg;
       }
     }
@@ -326,7 +327,7 @@ export function runChecks(d, c, g, opts = {}) {
     const pts = [["départ", d.dep], ["destination", d.dest], ["dégagement 1", d.alt1], ["dégagement 2", d.alt2], ["dégagement décollage", d.fpl?.talt]]
       .filter(([, a]) => a && opts.refuel.has(a));
     add("Carburant UE", "Terrains de la liste ReFuelEU Aviation", pts.length ? "manuel" : "ok",
-      (pts.length ? pts.map(([k, a]) => `${a} (${k})`).join(", ") + " : entouré(s) sur la note sheet. " : "Aucun terrain du vol dans la liste. ") + opts.refuelSource);
+      (pts.length ? pts.map(([k, a]) => `${a} (${k})`).join(", ") + " : « EU » en exposant sur la note sheet. " : "Aucun terrain du vol dans la liste. ") + opts.refuelSource);
   }
   if (g) {
     const G5 = "Flight card Guru2";
@@ -440,6 +441,47 @@ export function parseFuelRegime(flows) {
   const ft = lines.findIndex(l => l.replace(/\s/g, "") === "FLIGHTTYPE");   // titres espacés « F L I G H T T Y P E »
   return { fpl: m ? m[1] : null, reason: m ? m[2].trim() : null, flightType: ft >= 0 ? lines[ft + 1] || null : null, raw: row };
 }
+// General Declaration : équipage et passagers, date d'expiration des passeports
+const MON = { JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5, JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11 };
+export function parseGendec(pages) {
+  const p = pages.find(t => /GENERAL DECLARATION/.test(t)); if (!p) return null;
+  const sec = (a, b) => { const i = p.indexOf(a); if (i < 0) return ""; const j = b.map(x => p.indexOf(x, i + a.length)).filter(k => k > 0); return p.slice(i + a.length, j.length ? Math.min(...j) : p.length); };
+  const people = (txt, kind) => {
+    const body = txt.replace(/^[^\n]*\n[^\n]*EXPIRATION DATE[^\n]*\n?/, "");
+    const starts = [...body.matchAll(/(?:^|\n)\s*(\d{1,2})\s+([A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ' -]+?)\s*,\s*([^,\n]+)/g)];
+    return starts.map((m, k) => {
+      const seg = body.slice(m.index, k + 1 < starts.length ? starts[k + 1].index : body.length);
+      // les lignes précédentes peuvent contenir la fin de la cellule passeport (« GA9545184, ») : on lit la date dans le segment
+      const dates = [...seg.matchAll(/\b(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})\b/g)].map(x => Date.UTC(+x[3], MON[x[2].toUpperCase()], +x[1]));
+      const role = /\b(PIC|SIC|CC|FA)\b/.exec(seg)?.[1] || null;
+      return { kind, n: +m[1], last: m[2].trim(), first: m[3].trim().split(/\s+/)[0], role, exp: dates.length ? dates[dates.length - 1] : null };
+    });
+  };
+  return { crew: people(sec("CREW DETAILS", ["PASSENGER DETAILS"]), "équipage"), pax: people(sec("PASSENGER DETAILS", ["TOTAL CREW", "DECLARATION OF HEALTH"]), "passager") };
+}
+// Trigrammes équipage (OFP : « CPT MRO » / « FO LBE », ou « Cockpit : MRO / LBE »)
+export function parseCrew(all) {
+  const cpt = /\bCPT\s+([A-Z]{3})\b/.exec(all)?.[1] || null, fo = /\bFO\s+([A-Z]{3})\b/.exec(all)?.[1] || null;
+  const ck = /Cockpit\s*:\s*([A-Z]{3})\s*\/\s*([A-Z]{3})/.exec(all);
+  return { cpt: cpt || ck?.[1] || null, fo: fo || ck?.[2] || null };
+}
+// Table de correction carburant de l'OFP (FL, vent, temps, carburant) : niveaux alternatifs
+export function parseFlTable(all) {
+  const rows = [], seen = new Set();
+  for (const m of all.matchAll(/(?:^|\s)(>)?(\d{3})\s+(-?\d{1,3})\s+(\d{2,3}\.\d)\s+(\d{3,5})\s+(\d{1,3})(<)?(?=\s|$)/g)) {
+    const fl = +m[2]; if (fl < 50 || fl > 350 || fl % 10 || seen.has(fl)) continue; seen.add(fl);
+    rows.push({ fl, wc: +m[3], min: +m[4], fuel: +m[5], per10: +m[6], plan: !!m[1] });
+  }
+  return rows.length >= 2 ? rows : [];
+}
+// Centrage OFP (colonnes : limite avant, centrage prévu, limite arrière) pour TOW, LDW et ZFW
+export function parseCg(all) {
+  const i = all.indexOf("CG POSITION"); if (i < 0) return null;
+  const seg = all.slice(i, i + 2500);
+  const tr = [...seg.matchAll(/(\d{3}\.\d)\s+(\d{3}\.\d)\s+(\d{3}\.\d)/g)].map(m => ({ fwd: +m[1], cg: +m[2], aft: +m[3] }));
+  const dom = /DOM C\/G\s*:\s*(\d{3}\.\d+)/.exec(seg)?.[1];
+  return tr.length >= 1 ? { to: tr[0] || null, ldw: tr[1] || null, zfw: tr[2] || null, dom: dom ? +dom : null } : null;
+}
 export function parseExtras(pages, raws, flows) {
   const t = pages.join("\n"), r = raws.join("\n"), fl = (flows || raws).join("\n");
   const x = {};
@@ -449,6 +491,7 @@ export function parseExtras(pages, raws, flows) {
   m = /ALTERNATE 1\s+(\w{4})\/[^\n]*Elev:\s*(-?\d+)\s*ft/.exec(t); if (m) x.elev[m[1]] = +m[2];
   m = /ALTERNATE 2\s+(\w{4})\/[^\n]*Elev:\s*(-?\d+)\s*ft/.exec(t); if (m) x.elev[m[1]] = +m[2];
   x.dogs = [...t.matchAll(/Dog row (\d)\s+(\d+)(?:[ \t]+(\d+))?/g)].map(d => ({ row: d[1], vals: [d[2], d[3]].filter(Boolean).map(Number) }));
+  x.gendec = parseGendec(pages); x.crew = parseCrew(t); x.flTable = parseFlTable(t); x.cg = parseCg(t);
   // Page carburant Jetfly : fournisseurs listés au départ et à l'arrivée
   const fr = pages.filter(p => /Flight Fuel Regime|A ?R ?R ?I ?V ?A ?L/.test(p) && /€|S ?U ?P ?P ?L ?I ?E ?R/.test(p)).join("\n");
   if (fr) {
@@ -547,7 +590,7 @@ export function parseExtras(pages, raws, flows) {
 }
 
 const g2 = x => x?._guru?.pages || null;     // carte Guru2 du vol, attachée par la page
-export function temChecks(d, x, AIRPORTS, ABM, nb, FICHES) {
+export function temChecks(d, x, AIRPORTS, ABM, nb, FICHES, ABM_INFO = {}, OMC_CAT = {}) {
   const L = [], G = "TEM (préparation)";
   const add = (label, tem, detail, st) => L.push({ group: G, label, status: st || (tem ? "tem" : "ok"), detail });
   const roles = [["départ", d.dep], ["destination", d.dest], ["dégagement 1", d.alt1], ["dégagement 2", d.alt2]].filter(([, a]) => a);
@@ -589,7 +632,12 @@ export function temChecks(d, x, AIRPORTS, ABM, nb, FICHES) {
   // Airport Briefing Manual
   for (const [icao, role] of uniq) {
     const e = ABM[icao];
-    add(`Terrain de l'ABM — ${icao} (${role})`, !!e, e ? e.map(s => `ABM ${s}`).join(" ; ") : "Absent de l'ABM (rév. 1.2 du 01/12/2026)");
+    const inf = ABM_INFO[icao], oc = OMC_CAT[icao];
+    const pc12 = t => !/\b(PC-?24|FA7X|SF-?50)\b/i.test(t) || /\bPC-?12\b/i.test(t);
+    const th = inf ? [inf, ...(inf.more || [])].flatMap(z => z.th || []).filter(pc12) : [];
+    const head = inf ? [inf.cat ? `catégorie ${inf.cat}` : null, inf.training === "YES" ? "formation requise" : null, inf.restriction && inf.restriction !== "NO" ? `restriction : ${inf.restriction}` : null, inf.ats ? `ATS ${inf.ats}` : null, inf.rffs ? `RFFS ${inf.rffs}` : null, inf.nearest ? `terrain le plus proche ${inf.nearest}` : null].filter(Boolean).join(", ") : "";
+    add(`Terrain de l'ABM — ${icao} (${role})`, !!e, e ? `ABM ${e.join(" ; ")}${head ? " : " + head : ""}.${th.length ? " Menaces : " + [...new Set(th)].join(" • ") : ""}`
+      : oc ? `Absent de l'ABM ; OM-C 1.3.2 : catégorie PC-12 ${oc.pc12}, briefing : ${oc.src}` : "Absent de l'ABM (rév. 1.2 du 01/12/2026)");
   }
   // Chiens : OM-B 6.4.3 (au plus 45 kg par chien et par adulte ; 2-3 chiens pour un seul adulte : 35 kg au total ; 4 chiens : 3 adultes minimum)
   const dogVals = x.dogs.flatMap(r => r.vals), dogSum = dogVals.reduce((a, b) => a + b, 0);
@@ -599,7 +647,12 @@ export function temChecks(d, x, AIRPORTS, ABM, nb, FICHES) {
     // maximum possible selon le nombre d'adultes (tableau OM-B 6.4.3), nombre de chiens inconnu
     const maxKg = adults === 0 ? 0 : adults === 1 ? (rows.length > 1 ? 35 : 45) : adults === 2 ? 90 : adults === 3 ? 135 : 180;
     const over = kg(dogSum) > maxKg || rows.some(v => kg(v) > 45);
-    L.push({ group: G, label: "Chiens en cabine (OM-B 6.4.3)", status: over ? "alerte" : "manuel",
+    const fmtKg = v => `${v} lb · ${kg(v)} kg`;
+    const tbl = { head: ["Rangée chiens (OFP)", "Masse", "Limite OM-B 6.4.3"], rows: [
+      ...x.dogs.map(r => [`Dog row ${r.row}`, r.vals.map(fmtKg).join(" / "), r.vals.some(v => kg(v) > 45) ? "⚠ > 45 kg pour un chien" : "≤ 45 kg par chien"]),
+      ["Total", fmtKg(dogSum), `${adults} adulte(s) → max ${maxKg} kg${kg(dogSum) > maxKg ? " ⚠ dépassé" : ""}`]],
+      note: "Nombre de chiens non indiqué par l'OFP (masses seulement). Table OM-B 6.4.3 : 1 chien 45 kg max ; 1 adulte → 2-3 chiens 35 kg au total, 4 interdits ; 2 adultes → 45 + 35 kg ; 3 adultes → 45 + 45 + 35 kg ; 4 adultes ou plus → 45 kg par chien. Au-delà : vol non commercial (OM-A 8.7.1.2 : 4 chiens max, 35 kg chacun)." };
+    L.push({ group: G, label: "Chiens en cabine (OM-B 6.4.3)", status: over ? "alerte" : "manuel", table: tbl,
       detail: `Dog rows : ${x.dogs.map(r => r.row + " = " + r.vals.join("/") + " lb").join(", ")} soit ${kg(dogSum)} kg ; ${adults} adulte(s), maximum possible ${maxKg} kg. Limites : 1 adulte → 1 chien ≤ 45 kg ou 2-3 chiens ≤ 35 kg au total, 4 non autorisés ; 2 adultes → 45 kg par adulte (1 + 2 chiens : 45 + 35 kg), 4 non autorisés ; 3 adultes → jusqu'à 4 chiens (2 chiens d'un même adulte : 35 kg) ; 4 adultes et plus → 1 chien ≤ 45 kg par adulte. Le nombre de chiens par adulte n'est pas dans l'OFP : à vérifier.` });
   }
   // Nuit (EASA : entre la fin du crépuscule civil du soir et le début de celui du matin)
@@ -770,7 +823,6 @@ export function ageMinutes(ddhhmm, now = new Date()) {
 }
 
 // ---------- NOTAM : lecture, horaires (champ D) et filtre « essentiel » ----------
-const MON = { JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5, JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11 };
 const WD = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
 const yymmddhhmm = v => Date.UTC(2000 + +v.slice(0, 2), +v.slice(2, 4) - 1, +v.slice(4, 6), +v.slice(6, 8), +v.slice(8, 10));
 
@@ -869,8 +921,8 @@ export function notamWindows(d, x) {
   const eta = etd + eet * 6e4, H = 36e5;
   const roles = [];
   const add = (icao, role, a, b) => { if (icao) roles.push({ icao, role, a, b }); };
-  add(d.dep, "départ", etd - H, etd + H);
-  add(d.dest, "destination", eta - 2 * H, eta + H);
+  add(d.dep, "départ", etd - 24 * H, etd + 48 * H);            // fenêtres larges : ETD −24 h / +48 h
+  add(d.dest, "destination", eta - 24 * H, eta + 48 * H);      // ETA −24 h / +48 h
   add(d.alt1, "dégagement 1", eta - H, eta + 2 * H);
   add(d.alt2, "dégagement 2", eta - H, eta + 2 * H);
   add(d.fpl?.talt, "dégagement décollage", etd - H, etd + H);

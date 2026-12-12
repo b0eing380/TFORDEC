@@ -207,5 +207,7 @@ export function guruPlan(d, wxOf, AIRPORTS, etd, eta, masses, picks = {}) {
   const url = guruUrl({ flightId: d.ppsId || d.callsign, tailNo: d.reg || d.regOfp, dep: d.dep, dest: d.dest, std: etd, sta,
     tow: masses.tow, toWind: dep.mv.wind, toOat: dep.mv.oat, toQnh: dep.mv.qnh,
     ldw: masses.ldw, ldWind: dest.wind, ldOat: dest.mv.oat, ldQnh: dest.mv.qnh, altns: alts.map(a => a.icao) });
-  return { dep, dest, alts, url, std: etd, sta };
+  // même vol sans aucune donnée météo (quand la météo ne couvre pas la période du vol)
+  const urlNoWx = guruUrl({ flightId: d.ppsId || d.callsign, tailNo: d.reg || d.regOfp, dep: d.dep, dest: d.dest, std: etd, sta, tow: masses.tow, ldw: masses.ldw, altns: alts.map(a => a.icao) });
+  return { dep, dest, alts, url, urlNoWx, std: etd, sta };
 }
