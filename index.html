@@ -79,6 +79,9 @@ table.wx code{font:13px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
 .files{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:14px}
 .chip{padding:4px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
 .err{color:var(--bad);font-weight:600;margin-top:10px}
+.smap{margin-top:18px}.smap h3{margin:0 0 8px}.smap .wrapimg{position:relative;width:100%;max-width:1000px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#223}
+.smap img,.smap canvas{display:block;width:100%;height:auto}.smap canvas{position:absolute;inset:0;height:100%}
+.smap ul.zl{margin:10px 0 0;padding:0;list-style:none}.smap ul.zl li{margin:4px 0}.smap .rp{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}.smap .rp button.on{background:var(--pen);color:#fff}
 .cbrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
 .cbrow input{flex:1 1 240px;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 #restore{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--card)}
@@ -173,23 +176,23 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261212g"></script>
+<script src="config.js?v=20261212h"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261212g";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212g";
-import { AIRPORTS } from "./airports.js?v=20261212g";
-import { ABM } from "./abm.js?v=20261212g";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212g";
-import { FICHES } from "./fiches.js?v=20261212g";
+import { pdfPagesText } from "./text.js?v=20261212h";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212h";
+import { AIRPORTS } from "./airports.js?v=20261212h";
+import { ABM } from "./abm.js?v=20261212h";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212h";
+import { FICHES } from "./fiches.js?v=20261212h";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261212g").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261212g";
-import { TEMPLATE_B64 } from "./template.js?v=20261212g";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212g";
-import * as pdfjsLib from "./pdfjs.js?v=20261212g";
+import("./iac.js?v=20261212h").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261212h";
+import { TEMPLATE_B64 } from "./template.js?v=20261212h";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212h";
+import * as pdfjsLib from "./pdfjs.js?v=20261212h";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212g";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212h";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -267,6 +270,108 @@ async function handle(files, opt = {}) {
     } catch (e) { $("err").textContent = `${f.name} : ${e.message || e}`; }
   }
   await rebuild();
+}
+
+// AIP disponibles dans l'app, et source réellement utilisée pour chaque terrain du vol
+const AIP_COUNTRIES = [
+  ["France (LF)", "eAIP SIA", "pistes (AD 2.12/2.13) et minima lus sur les cartes IAC, automatiques"],
+  ["Allemagne (ED/ET)", "DFS, données AIXM", "pistes et balisage de 446 terrains ; minima (OCH → OM-A) pour 33 terrains seulement ; données à renouveler à chaque cycle AIRAC"],
+  ["Royaume-Uni (EG)", "eAIP NATS", "pistes, balisage et minima (OCH des cartes → OM-A), automatiques"],
+  ["Espagne (LE/GC)", "AIP ENAIRE", "pistes, distances et balisage ; minima pas encore (cartes en image)"],
+  ["Suisse (LS)", "—", "non disponible (eAIP payante) : OurAirports et minima à saisir"],
+  ["Autres pays", "—", "OurAirports (non officiel) et minima à saisir"]];
+function aipCoverage() {
+  const d = S.d; if (!d) return "";
+  const lab = { eAIP: "eAIP France", DFS: "DFS AIXM", NATS: "eAIP UK", ENAIRE: "AIP ENAIRE" };
+  const ics = [...new Set([d.dep, d.dest, d.alt1, d.alt2, d.fpl?.talt].filter(Boolean))];
+  const rows = ics.map(ic => { const ap = AIRPORTS[ic], mn = (() => { try { return minGet(ic, ic === d.dep ? "départ" : ic === d.dest ? "destination" : "dégagement"); } catch { return null; } })();
+    return `<tr><td><b>${esc(ic)}</b></td><td>${esc(ap?.src ? lab[ap.src] || ap.src : ap ? "OurAirports (non officiel)" : "absent")}</td><td>${mn?.manual ? "saisis à la main" : mn?.auto && !mn.none ? esc(lab[mn.src] || mn.src || "eAIP France") : "à saisir"}</td></tr>`; }).join("");
+  return `<details class="okall"><summary>AIP disponibles dans l'app</summary>
+    <table class="f18"><tr><th>Terrain du vol</th><th>Pistes</th><th>Minima</th></tr>${rows}</table>
+    <table class="f18" style="margin-top:10px"><tr><th>Pays</th><th>Source</th><th>Contenu</th></tr>${AIP_COUNTRIES.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></details>`;
+}
+// Vue satellite du départ et zones d'atterrissage forcé (panne moteur sous la TOSA) : OSM via le relais, image Mapbox
+let SM = null; import("./safemap.js?v=20261212h").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
+const MAPBOX = typeof window.TFORDEC_MAPBOX === "string" && /^pk\./.test(window.TFORDEC_MAPBOX.trim()) ? window.TFORDEC_MAPBOX.trim() : null;
+const smKey = (ic, rwy) => `tfordec-smap-${ic}-${rwy}`;
+function smRunway(d) {
+  const g = S.useGuru ? S.g : null, ap = AIRPORTS[d.dep]; if (!ap?.r?.length) return null;
+  const ends = ap.r.flatMap(r => [r[0], r[1]]).filter(Boolean), pick = store.get(`tfordec-smrwy-${d.dep}`);
+  if (pick && ends.includes(pick)) return { rwy: pick, src: "choix pilote", ends };
+  const gr = g?.pages?.takeoff?.rwy; if (gr) { const n = String(gr).replace(/^0(?=\d)/, ""), hit = ends.find(e => e.replace(/^0(?=\d)/, "") === n); if (hit) return { rwy: hit, src: "Guru2", ends }; }
+  const w = wxFor(d.dep).m?.text.split(/\s+/).find(t => /^\d{3}\d{2,3}(G\d{2,3})?KT$/.test(t));
+  if (w) { const wd = `${w.slice(0, 3)}/${+w.slice(3, w.indexOf("G") > 0 ? w.indexOf("G") : -2)}`;
+    const best = ends.map(e => ({ e, c: windComp(wd, rwyHeading(AIRPORTS, d.dep, e)?.hdg ?? null) })).filter(x => x.c).sort((a, b) => b.c.head - a.c.head)[0];
+    if (best) return { rwy: best.e, src: "face au vent (METAR)", ends }; }
+  return { rwy: ends[0], src: "à choisir", ends };
+}
+function smWind(ic) {
+  const t = wxFor(ic).m?.text.split(/\s+/).find(x => /^(\d{3}|VRB)\d{2,3}(G\d{2,3})?KT$/.test(x)); if (!t) return null;
+  const g = /G(\d+)/.exec(t);
+  return { dir: t.startsWith("VRB") ? null : +t.slice(0, 3), kt: +t.slice(3, 5 + (t[5] && /\d/.test(t[5]) ? 1 : 0)), gust: g ? +g[1] : null, raw: t };
+}
+async function paintSafeMap() {
+  const box = $("smap"), d = S.d; if (!box || !d) return;
+  if (!SM) { box.innerHTML = `<p class="det">Vue satellite : module en cours de chargement…</p>`; return; }
+  const ap = AIRPORTS[d.dep], R = smRunway(d);
+  if (!ap || !R) { box.innerHTML = `<p class="det">Vue satellite : terrain ${esc(d.dep)} ou ses pistes absents de la base.</p>`; return; }
+  const hd = rwyHeading(AIRPORTS, d.dep, R.rwy), len = (ap.r.find(r => r[0] === R.rwy || r[1] === R.rwy) || [])[2] || 2000;
+  const head = `<h3>IFSD sous la TOSA : vue du départ ${esc(d.dep)} RWY ${esc(R.rwy)}</h3>
+    <div class="rp">${R.ends.map(e => `<button type="button" data-smrwy="${esc(e)}"${e === R.rwy ? ' class="on"' : ""}>RWY ${esc(e)}</button>`).join("")}<span class="det">piste : ${esc(R.src)}</span></div>`;
+  box.innerHTML = head + `<p class="det">Recherche des champs, de l'eau et des grandes routes sur 2 NM…</p>`;
+  box.querySelectorAll("[data-smrwy]").forEach(b => b.addEventListener("click", () => { store.set(`tfordec-smrwy-${d.dep}`, b.dataset.smrwy); paintSafeMap(); }));
+  if (!hd) { box.innerHTML = head + `<p class="det">Orientation de la piste inconnue.</p>`; return; }
+  // analyse OSM (gardée 30 jours sur l'appareil)
+  let A = null; try { const c = JSON.parse(store.get(smKey(d.dep, R.rwy)) || "null"); if (c && Date.now() - c.at < 30 * 864e5) A = c; } catch {}
+  if (!A) {
+    if (!WXRELAY) { box.innerHTML = head + `<p class="det">Relais non configuré : analyse impossible.</p>`; return; }
+    const q = SM.queryBox({ lat: ap.lat, lon: ap.lon }, hd.hdg, len);
+    const r = await fetch(`${WXRELAY}?osm=${q.join(",")}`); if (!r.ok) throw new Error(r.status === 400 ? "relais à redéployer" : `données OSM : réponse ${r.status}`);
+    const els = (await r.json()).elements || [];
+    let rw = SM.osmRunway(els, R.rwy, hd.hdg), est = false;
+    if (!rw) { const L = SM.local({ lat: ap.lat, lon: ap.lon }), h = hd.hdg * Math.PI / 180, u = { x: Math.sin(h), y: Math.cos(h) };
+      rw = { thr: L.ll({ x: -u.x * len / 2, y: -u.y * len / 2 }), der: L.ll({ x: u.x * len / 2, y: u.y * len / 2 }), hdg: hd.hdg }; est = true; }
+    A = { at: Date.now(), rw, est, ...SM.landingZones(els, rw) };
+    store.set(smKey(d.dep, R.rwy), JSON.stringify(A));
+  }
+  const W = 1000, H = 700, F = SM.frame([A.rw.thr, A.rw.der, A.end, ...A.sector], W, H), wind = smWind(d.dep);
+  const COL = { champ: "#3ddc4a", eau: "#38b6ff", route: "#ffb020" };
+  const list = A.zones.length ? `<ul class="zl">${A.zones.map((z, i) => `<li><b style="color:${COL[z.kind]}">${i + 1}. ${{ champ: "Champ", eau: "Eau", route: "Grande route" }[z.kind]}</b> à ${(z.dist / 1852).toFixed(1)} NM de l'extrémité de piste, ${z.off}° ${esc(z.side)} · ${z.kind === "route" ? `${esc(z.name || "")} sur ${z.len} m dans l'axe` : `${z.len} m dans l'axe × ${z.wid} m`}</li>`).join("")}</ul>`
+    : `<p class="det">Aucun champ ≥ 300 m, plan d'eau ou grande route repéré dans le secteur ±30° sur 2 NM (données OpenStreetMap).</p>`;
+  const note = `<p class="note">Zones tirées d'OpenStreetMap (champs, prairies, eau, routes principales) dans un secteur de ±30° sur 2 NM après l'extrémité de piste, classées champ ≥ 300 m, puis eau, puis route. OSM ne montre ni lignes électriques, ni clôtures, ni fossés, ni arbres isolés : à valider à l'œil sur l'image.${A.est ? " Piste absente d'OSM : position estimée à partir du point de référence." : ""}</p>`;
+  if (!MAPBOX) { box.innerHTML = head + `<p class="det">Image satellite : ajoute un jeton Mapbox dans config.js (TFORDEC_MAPBOX).</p>` + list + note; box.querySelectorAll("[data-smrwy]").forEach(b => b.addEventListener("click", () => { store.set(`tfordec-smrwy-${d.dep}`, b.dataset.smrwy); paintSafeMap(); })); return; }
+  const url = `https://api.mapbox.com/styles/v1/mapbox/satellite-v9/static/${F.lon},${F.lat},${F.z},0/${W}x${H}@2x?access_token=${encodeURIComponent(MAPBOX)}`;
+  box.innerHTML = head + `<div class="wrapimg"><img alt="Vue satellite du départ ${esc(d.dep)} RWY ${esc(R.rwy)}" width="${W}" height="${H}" src="${esc(url)}"><canvas width="${W * 2}" height="${H * 2}"></canvas></div>` + list + note;
+  box.querySelectorAll("[data-smrwy]").forEach(b => b.addEventListener("click", () => { store.set(`tfordec-smrwy-${d.dep}`, b.dataset.smrwy); paintSafeMap(); }));
+  const cv = box.querySelector("canvas"), g = cv.getContext("2d"); g.scale(2, 2);
+  const P = p => F.px(p), t = P(A.rw.thr), e = P(A.rw.der), en = P(A.end), s0 = P(A.sector[0]), s1 = P(A.sector[1]);
+  // secteur ±30° sur 2 NM
+  g.setLineDash([6, 6]); g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(e.x, e.y); g.lineTo(s0.x, s0.y); g.moveTo(e.x, e.y); g.lineTo(s1.x, s1.y); g.stroke(); g.setLineDash([]);
+  g.fillStyle = "rgba(255,255,255,.85)"; g.font = "600 12px system-ui"; g.fillText("2 NM", en.x + 6, en.y - 6);
+  // zones
+  A.zones.forEach((z, i) => { const q = z.box.map(P); g.strokeStyle = COL[z.kind]; g.lineWidth = 3; g.fillStyle = COL[z.kind] + "33";
+    g.beginPath(); q.forEach((p, j) => j ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath(); g.fill(); g.stroke();
+    const c = q.reduce((a, p) => ({ x: a.x + p.x / 4, y: a.y + p.y / 4 }), { x: 0, y: 0 });
+    g.fillStyle = "#000"; g.beginPath(); g.arc(c.x, c.y, 11, 0, 7); g.fill(); g.fillStyle = COL[z.kind]; g.font = "700 14px system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(i + 1), c.x, c.y); g.textAlign = "start"; g.textBaseline = "alphabetic"; });
+  // flèche rouge : sens du décollage
+  const ang = Math.atan2(e.y - t.y, e.x - t.x), tip = { x: e.x + Math.cos(ang) * 50, y: e.y + Math.sin(ang) * 50 };
+  g.strokeStyle = "#ff2a2a"; g.fillStyle = "#ff2a2a"; g.lineWidth = 5; g.beginPath(); g.moveTo(t.x, t.y); g.lineTo(tip.x - Math.cos(ang) * 12, tip.y - Math.sin(ang) * 12); g.stroke();
+  g.beginPath(); g.moveTo(tip.x, tip.y); g.lineTo(tip.x - Math.cos(ang - .45) * 24, tip.y - Math.sin(ang - .45) * 24); g.lineTo(tip.x - Math.cos(ang + .45) * 24, tip.y - Math.sin(ang + .45) * 24); g.closePath(); g.fill();
+  // manche à air (vent METAR, d'où il vient)
+  const wx = 70, wy = 70; g.fillStyle = "rgba(0,0,0,.55)"; g.beginPath(); g.roundRect ? g.roundRect(10, 10, 150, 112, 10) : g.rect(10, 10, 150, 112); g.fill();
+  g.fillStyle = "#fff"; g.font = "600 13px system-ui"; g.textAlign = "center";
+  if (wind && wind.dir !== null && wind.kt > 0) {
+    const to = (wind.dir + 180) * Math.PI / 180, dx = Math.sin(to), dy = -Math.cos(to), nx = -dy, ny = dx;   // nord en haut
+    g.strokeStyle = "#ddd"; g.lineWidth = 2; g.beginPath(); g.moveTo(wx - dx * 26, wy - dy * 26); g.lineTo(wx - dx * 8, wy - dy * 8); g.stroke();   // mât côté amont
+    for (let k = 0; k < 4; k++) { const a0 = -8 + k * 11, a1 = a0 + 11, w0 = 10 - k * 1.6, w1 = 10 - (k + 1) * 1.6;
+      g.fillStyle = k % 2 ? "#fff" : "#ff5a1f"; g.beginPath();
+      g.moveTo(wx + dx * a0 + nx * w0, wy + dy * a0 + ny * w0); g.lineTo(wx + dx * a1 + nx * w1, wy + dy * a1 + ny * w1);
+      g.lineTo(wx + dx * a1 - nx * w1, wy + dy * a1 - ny * w1); g.lineTo(wx + dx * a0 - nx * w0, wy + dy * a0 - ny * w0); g.closePath(); g.fill(); }
+    g.fillStyle = "#fff"; g.fillText(`${String(wind.dir).padStart(3, "0")}° ${wind.kt} kt${wind.gust ? " G" + wind.gust : ""}`, 85, 112);
+  } else g.fillText(wind ? (wind.dir === null ? `Vent variable ${wind.kt} kt` : "Vent calme") : "Vent : pas de METAR", 85, 70);
+  g.textAlign = "start";
+  g.fillStyle = "rgba(255,255,255,.8)"; g.font = "11px system-ui"; g.fillText("© Mapbox © OpenStreetMap", W - 150, H - 8);
 }
 
 // Carrés des applications (sous le nuage). Icônes : fichiers icon-guru.png, icon-taillog.png, icon-foreflight.png, icon-ctot.png
@@ -450,7 +555,8 @@ function renderView() {
     v.innerHTML = `<div class="sum"><div><b style="color:var(--bad)">${n("alerte")}</b>alertes</div><div><b style="color:var(--warn)">${n("manuel")}</b>à vérifier</div><div><b style="color:var(--ok)">${n("ok")}</b>conformes</div></div>
       ${open.length ? list(open) : `<p class="det">Aucune alerte ni vérification manuelle.</p>`}
       <details class="okall"><summary>Voir les ${ok.length} contrôles conformes</summary>${list(ok)}</details>
-      <p class="note">Les ${nTem} menaces TEM sont dans la dernière rubrique du <a href="#briefing">briefing</a>.</p>`;
+      <p class="note">Les ${nTem} menaces TEM sont dans la dernière rubrique du <a href="#briefing">briefing</a>.</p>
+      ${aipCoverage()}`;
   } else if (cur === "briefing" && d) {
     v.innerHTML = briefingHtml();
     v.querySelector("#wxgo")?.addEventListener("click", () => { wxShow(); if (!(S.wx || (S.wxSrc && Object.keys(S.wxSrc).length))) wxAuto(); });
@@ -460,7 +566,8 @@ function renderView() {
     fboPaint(); paintCharts(v);
   } else if (cur === "safety" && d) {
     const s = safetyData();
-    v.innerHTML = s.html;
+    v.innerHTML = s.html + `<div id="smap" class="smap"></div>`;
+    paintSafeMap().catch(e => { const b = $("smap"); if (b) b.innerHTML = `<p class="det">Vue satellite indisponible : ${esc(e.message || e)}</p>`; });
   } else {
     const SOON = {
       briefing: ["Briefing dans l'ordre du Briefing Guideline Jetfly.", "Aircraft, NOTAMs (essentiels : départ, destination, dégagements, terrains adéquats, RFFS, horaires ATC), Weather (accessibilité selon OM-A 8.1.3.10.4 et 8-48), ATC FPL, PAX, Fuel + W&B, Task distribution, Flight path 1 à 8, TEM (vent de travers > 15 kt, piste < 1000 m, givrage, nuit, catégorie C, terrain ABM), Memory items, Guru datacards + OFP à storage@jetfly.com."],
@@ -763,7 +870,7 @@ async function setopsOcr() {
 const AIRPORTS_OA = {};
 // Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
 let DEM = null;
-import("./de-data.js?v=20261212g").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+import("./de-data.js?v=20261212h").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
 const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
 const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
 const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");
