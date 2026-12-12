@@ -254,3 +254,123 @@ export function deCharts(ad, airportsElev) {
   return Object.entries(ad.c).map(([rwy, list]) => ({ rwy, file: null, src: "DFS",
     list: list.map(e => { const m = deMinima(e, ends[rwy], ad.e ?? airportsElev, list); return { app: m.app, alt: m.alt, h: m.h, dh: m.dh, vis: m.vis, why: m.why, check: m.check, name: e.name }; }) }));
 }
+
+// ---------- Espagne : fiche AD 2 HTML de l'AIP ENAIRE (pistes, distances déclarées, balisage d'approche) ----------
+const esText = h => h.replace(/<span[^>]*class="[^"]*\bdeletion\b[^"]*"[^>]*>[\s\S]*?<\/span>/g, "")   // valeurs supprimées (barrées)
+  .replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+const esSection = (h, cls) => { const m = new RegExp(`<section class="${cls}"[\\s\\S]*?</section>`).exec(h); return m ? m[0] : ""; };
+const esRows = sec => [...sec.replace(/<tfoot[\s\S]*?<\/tfoot>/g, "").matchAll(/<tr\b[\s\S]*?<\/tr>/g)].map(r => [...r[0].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/g)].map(c => esText(c[1])));
+// classe de balisage d'approche (OM-A Table 8) à partir du texte « Approach » de la fiche
+export function esAlsClass(txt) {
+  const t = (txt || "").toUpperCase(), m = /(\d{3,4})\s*M\b/.exec(t), len = m ? +m[1] : null, hi = /\bLIH\b/.test(t);
+  if (!t || /^NO\.?$|THRESHOLD IDENTIFICATION|^NIL/.test(t) && !len) return { cls: "NALS", why: `balisage d'approche : ${txt || "aucun"}` };
+  if (len === null) return { cls: "NALS", why: `balisage d'approche « ${txt} » sans longueur : NALS retenu par prudence`, check: true };
+  if (len >= 720 && hi) return { cls: "FALS", why: `balisage d'approche ${len} m HI (${txt})` };
+  if (len >= 420 && hi) return { cls: "IALS", why: `balisage d'approche ${len} m HI (${txt})` };
+  if (len >= 210) return { cls: "BALS", why: `balisage d'approche ${len} m (${txt})` };
+  return { cls: "NALS", why: `balisage d'approche ${len} m (< 210 m)` };
+}
+export function esRunways(html) {
+  const ends = {};
+  for (const c of esRows(esSection(html, "caracteristicas_fisicas_pista"))) {
+    const d = /^(\d{2}[LRC]?)\b/.exec(c[0] || ""), b = /(\d{3}(?:\.\d+)?)\s*°\s*GEO/.exec(c[1] || ""), dm = /(\d{3,4})\s*x\s*(\d{2,3})/.exec(c[2] || ""), th = /\/\s*(\d+)\s*ft/.exec(c[4] || "");
+    if (d && b && dm) ends[d[1]] = { rwy: d[1], brg: +b[1], len: +dm[1], wid: +dm[2], thr: th ? +th[1] : null };
+  }
+  for (const c of esRows(esSection(html, "distancias_declaradas"))) {
+    const d = /^(\d{2}[LRC]?)$/.exec((c[0] || "").replace(/\s*\(\d+\)/g, "").trim()); if (!d || !ends[d[1]]) continue;
+    const n = c.slice(1, 5).map(x => { const v = /^(\d{3,4})\b/.exec(x); return v ? +v[1] : null; });
+    Object.assign(ends[d[1]], { tora: n[0], toda: n[1], asda: n[2], lda: n[3] });
+  }
+  for (const tb of esSection(html, "iluminacion_aproximacion_pista").match(/<table[\s\S]*?<\/table>/g) || []) {
+    const rows = esRows(tb), r = rows.find(x => x[1] === "Runway" || x[1] === "Pista"), a = rows.find(x => x[1] === "Approach" || x[1] === "Aproximación");
+    const tz = rows.find(x => /Touchdown zone|Zona de toma de contacto/.test(x[1] || "")), cl = rows.find(x => /centre line|eje de pista/i.test(x[1] || ""));
+    const e = r && ends[r[2]]; if (!e) continue;
+    e.alsTxt = a ? a[2] : ""; e.als = esAlsClass(e.alsTxt);
+    e.tdz = !!tz && !/^No\.?$/i.test(tz[2]); e.cl = !!cl && !/^No\.?$/i.test(cl[2]);
+    e.pa = /PRECI?SS?ION CAT/i.test(e.alsTxt) ? "ILS_PRECISION_CAT_I" : null;
+  }
+  // paires de seuils opposés vérifiées (désignations à 18 d'écart, QFU à 180° ± 3°)
+  const num = r => parseInt(r, 10), pairs = [], used = new Set();
+  for (const a of Object.values(ends)) {
+    if (used.has(a.rwy)) continue;
+    const b = Object.values(ends).find(e => e !== a && !used.has(e.rwy) && (num(e.rwy) - num(a.rwy) + 36) % 36 === 18);
+    if (!b || Math.abs((((b.brg - a.brg) % 360) + 360) % 360 - 180) > 3) continue;
+    const [lo, hi] = num(a.rwy) < num(b.rwy) ? [a, b] : [b, a]; used.add(a.rwy); used.add(b.rwy); pairs.push({ le: lo, he: hi });
+  }
+  const el = /Elevation\s*\|?\s*[\d.]+\s*m\s*\/\s*(\d+)\s*ft/.exec(esText(esSection(html, "datos_geograficos")).replace(/\s+/g, " "));
+  return pairs.length ? { pairs, elev: el ? +el[1] : null } : null;
+}
+
+// ---------- Royaume-Uni : tableau OCA(OCH) des cartes d'approche NATS (PDF en texte) ----------
+// lignes de texte reconstituées (éléments pdf.js regroupés par hauteur puis triés de gauche à droite)
+export function textLines(items) {
+  const rows = [];
+  for (const it of items) { if (!it.str?.trim()) continue; const y = it.transform[5], x = it.transform[4];
+    let r = rows.find(r => Math.abs(r.y - y) < 2.5); if (!r) rows.push(r = { y, it: [] }); r.it.push({ x, s: it.str }); }
+  return rows.sort((a, b) => b.y - a.y).map(r => r.it.sort((a, b) => a.x - b.x).map(i => i.s).join(" ").replace(/\s+/g, " ").trim());
+}
+const UK_APP = [[/LNAV\s*\/\s*VNAV/, "LNAV-VNAV"], [/\bLPV\b/, "LPV"], [/\bLNAV\b/, "LNAV"], [/\bILS\b/, "ILS"], [/\bLOC\b/, "LOC"], [/\bVOR\b/, "VOR"], [/\bNDB\b/, "NDB"],
+  [/Total Area|VM\s*\(C\)|CIRCLING/i, "Circling"]];
+// thr : altitude du seuil, ad : altitude du terrain (contrôles OCA − OCH)
+export function ukMinima(lines, thr, ad) {
+  const out = [], why = [];
+  for (const l of lines) {
+    const vals = [...l.matchAll(/\b(\d{3,4})\s*\((\d{2,4})\)/g)]; if (!vals.length) continue;
+    const label = l.slice(0, vals[0].index), app = UK_APP.find(([re]) => re.test(label))?.[1]; if (!app) continue;
+    if (/GP\s*(INOP|U\/S)|GLIDE ?PATH (INOP|U\/S)/i.test(label)) continue;
+    const alt = +vals[0][1], h = +vals[0][2], ref = app === "Circling" ? ad : thr;   // colonne A = première valeur de la ligne
+    const ok = ref === null || ref === undefined ? null : Math.abs(alt - h - ref) <= 1;
+    if (ok === false) { why.push(`${app} : ${alt}(${h}) incohérent avec l'altitude ${app === "Circling" ? "du terrain" : "du seuil"} ${ref} ft, ignoré`); continue; }
+    if (!out.some(o => o.app === app)) out.push({ app, alt, h, checked: ok === true });
+  }
+  return { list: out, why };
+}
+// fiche AD 2 de l'eAIP NATS : valeurs suivies de balises cachées « TABLE;CHAMP;id » (AD 2.12, 2.13, 2.14, 2.24)
+const ukTokens = h => h.split(/<[^>]+>/).map(t => t.replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim()).filter(Boolean);
+const UK_TAG = /^(T[A-Z_]+);([A-Za-z_:0-9.]+);(\d+)$/;
+function ukPairs(toks) { const out = []; toks.forEach((t, i) => { const m = UK_TAG.exec(t); if (m && i > 0 && !UK_TAG.test(toks[i - 1])) out.push({ v: toks[i - 1], t: m[1], f: m[2], id: m[3] }); }); return out; }
+const ukSect = (h, ic, n) => { const a = h.indexOf(`id="${ic}-AD-2.${n}"`); if (a < 0) return "";   // bloc <div id="EGAA-AD-2.12">
+  const b = h.indexOf(`id="${ic}-AD-2.`, a + 10); return h.slice(a, b > 0 ? b : a + 200000); };
+export function ukAd2(html, ic) {
+  const ends = {}; let cur = null;
+  for (const p of ukPairs(ukTokens(ukSect(html, ic, 12)))) {
+    if (p.t === "TRWY_DIRECTION" && p.f === "TXT_DESIG") { cur = ends[p.v] = ends[p.v] || { rwy: p.v }; continue; }
+    if (!cur) continue;
+    if (p.f === "VAL_TRUE_BRG" && cur.brg === undefined) cur.brg = parseFloat(p.v);
+    else if (p.t === "TRWY" && p.f === "VAL_LEN" && !cur.len) cur.len = +p.v;
+    else if (p.t === "TRWY" && p.f === "VAL_WID" && !cur.wid) cur.wid = +p.v;
+    else if (p.t === "TRWY_CLINE_POINT" && p.f === "VAL_ELEV" && cur.thr === undefined) cur.thr = Math.round(parseFloat(p.v));
+  }
+  cur = null;
+  for (const p of ukPairs(ukTokens(ukSect(html, ic, 13)))) {
+    if (p.t === "TRWY_DIRECTION" && p.f === "TXT_DESIG") { cur = ends[p.v] && !ends[p.v].dd ? (ends[p.v].dd = [], ends[p.v]) : null; continue; }   // 1re ligne = pleine longueur
+    if (cur && p.t === "TRWY_DIRECTION_DECL_DIST" && p.f === "VAL_DIST" && cur.dd.length < 4) cur.dd.push(+p.v || null);
+  }
+  for (const e of Object.values(ends)) if (e.dd?.length === 4) [e.tora, e.toda, e.asda, e.lda] = e.dd;
+  cur = null;
+  for (const p of ukPairs(ukTokens(ukSect(html, ic, 14)))) {
+    if (p.t === "TRWY_DIRECTION" && p.f === "TXT_DESIG") { cur = ends[p.v] || null; continue; }
+    if (!cur || p.t !== "TRWY_DIRECTION_ALS") continue;
+    if (p.f === "VAL_LEN") cur.alsLen = +p.v; else if (p.f === "CODE_INTST") cur.alsHi = /high/i.test(p.v); else if (/^ANNOTATION/.test(p.f)) cur.alsTxt = p.v;
+  }
+  for (const e of Object.values(ends)) e.als = e.alsLen ? ["UK", e.alsLen, e.alsHi ? "LIH" : ""] : null;
+  // cartes d'approche (AD 2.24) : titre et fichier PDF
+  const charts = [];
+  let last = null;   // une ligne pour le titre, la suivante pour le lien
+  for (const tr of ukSect(html, ic, 24).match(/<tr\b[\s\S]*?<\/tr>/g) || []) {
+    const f = /href="[^"]*?(graphics\/\d+\.pdf)"/.exec(tr), t = ukTokens(tr).join(" ");
+    if (!f) { last = /^(.*?)\s*-\s*ICAO$/.exec(t)?.[1] || t; continue; }
+    const name = /^INSTRUMENT APPROACH CHART\s+(.+)$/.exec(last || "")?.[1]; last = null;
+    if (!name || /\bSRA\b|CODING/.test(name)) continue;
+    const rwy = /RWY\s*(\d{2}[LRC]?)/.exec(name); charts.push({ name, rwy: rwy ? rwy[1] : null, file: f[1] });
+  }
+  const num = r => parseInt(r, 10), pairs = [], used = new Set();
+  for (const a of Object.values(ends)) {
+    if (used.has(a.rwy) || a.brg === undefined || !a.len) continue;
+    const b = Object.values(ends).find(e => e !== a && !used.has(e.rwy) && e.brg !== undefined && (num(e.rwy) - num(a.rwy) + 36) % 36 === 18);
+    if (!b || Math.abs((((b.brg - a.brg) % 360) + 360) % 360 - 180) > 3) continue;
+    const [lo, hi] = num(a.rwy) < num(b.rwy) ? [a, b] : [b, a]; used.add(a.rwy); used.add(b.rwy); pairs.push({ le: lo, he: hi });
+  }
+  const ev = ukPairs(ukTokens(html)).find(p => p.t === "TAD_HP" && p.f === "VAL_ELEV");
+  return { pairs, elev: ev ? Math.round(parseFloat(ev.v)) : null, charts };
+}
