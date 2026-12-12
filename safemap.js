@@ -50,8 +50,31 @@ function shapes(els) {
 }
 
 // analyse : chaque forme ramenée au repère « le long de l'axe / en travers » depuis l'extrémité de piste
+// enveloppe convexe et plus petit rectangle orienté (côtés de l'enveloppe) : longueur, largeur, orientation de la forme
+function hull(P) {
+  const p = [...P].sort((a, b) => a.a - b.a || a.c - b.c), cr = (o, a, b) => (a.a - o.a) * (b.c - o.c) - (a.c - o.c) * (b.a - o.a), lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+export function minRect(pts) {
+  const H = hull(pts); if (H.length < 3) return null; let best = null;
+  for (let i = 0; i < H.length; i++) {
+    const p = H[i], q = H[(i + 1) % H.length], ang = Math.atan2(q.c - p.c, q.a - p.a), ca = Math.cos(ang), sa = Math.sin(ang);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const r of H) { const x = r.a * ca + r.c * sa, y = -r.a * sa + r.c * ca; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const area = (x1 - x0) * (y1 - y0); if (best && area >= best.area) continue;
+    let L = x1 - x0, W = y1 - y0, phi = ang; if (W > L) { [L, W] = [W, L]; phi += Math.PI / 2; }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    best = { area, L, W, phi, ca: cx * ca - cy * sa, cc: cx * sa + cy * ca };
+  }
+  // orientation ramenée à ±90° autour de l'axe de décollage
+  let d = deg(best.phi); d = ((d + 90) % 180 + 180) % 180 - 90; best.rel = d; best.phi = rad(d);
+  return best;
+}
 export const NEAR_MIN = 550;   // on cherche au-delà de 0,3 NM après l'extrémité de piste (et au-delà de l'emprise de l'aérodrome)
-export function landingZones(els, rw) {
+export const MAX_REL = 35;     // écart maximal entre l'orientation d'un champ (ou d'une route, d'un fleuve) et l'axe de décollage
+export function landingZones(els, rw, wind = null) {
   const L = local(rw.der), h = rad(rw.hdg), u = { x: Math.sin(h), y: Math.cos(h) }, v = { x: u.y, y: -u.x };
   const toAC = p => { const q = L.xy(p); return { a: q.x * u.x + q.y * u.y, c: q.x * v.x + q.y * v.y }; };
   const toLL = (a, c) => L.ll({ x: u.x * a + v.x * c, y: u.y * a + v.y * c });
@@ -59,42 +82,51 @@ export function landingZones(els, rw) {
   const dens = q0 => { const q = []; q0.forEach((p, i) => { q.push(p); const n = q0[i + 1]; if (!n) return; const k = Math.floor(Math.hypot(n.a - p.a, n.c - p.c) / 40);
     for (let j = 1; j < k; j++) q.push({ a: p.a + (n.a - p.a) * j / k, c: p.c + (n.c - p.c) * j / k }); }); return q; };
   const S = shapes(els);
-  // début de la recherche : 0,3 NM, ou la limite de l'aérodrome dans l'axe si elle est plus loin (bandes d'herbe, clearway)
   let start = NEAR_MIN;
   for (const s of S.filter(x => x.k === "aerodrome")) for (const p of dens(s.pts.map(toAC))) if (Math.abs(p.c) < 300 && p.a > start && p.a < 2000) start = p.a;
   start = Math.min(start + 50, 2000);
   const inSector = q => q.a >= start && q.a <= AHEAD && Math.abs(q.c) <= q.a * tan + 150;
+  // vent de face pour un atterrissage dans l'orientation de la zone (sens vers l'avant)
+  const headw = relDeg => wind && wind.dir !== null && wind.kt ? Math.round(wind.kt * Math.cos(rad(wind.dir - (rw.hdg + relDeg)))) : null;
   const cand = [];
   for (const s of S) {
     if (s.k === "aerodrome") continue;
-    const q0 = s.pts.map(toAC), inn = dens(q0).filter(inSector);
+    const inn = dens(s.pts.map(toAC)).filter(inSector);
     if (inn.length < 2) continue;
-    const a0 = Math.min(...inn.map(p => p.a)), a1 = Math.max(...inn.map(p => p.a));
-    const c0 = Math.min(...inn.map(p => p.c)), c1 = Math.max(...inn.map(p => p.c));
-    if (s.line) {   // route : portion dans le secteur, gardée si elle suit à peu près l'axe (≤ 30°) sur ≥ 300 m
-      if (a1 - a0 < 300 || (c1 - c0) > (a1 - a0) * tan * 1.2 + 60) continue;
-      const cc = (c0 + c1) / 2;
-      cand.push({ kind: "route", prio: 3, len: Math.round(a1 - a0), wid: null, a0, a1: Math.min(a1, a0 + 600), c0: cc - 40, c1: cc + 40, name: s.tags.ref ? (/^\d/.test(s.tags.ref) ? "route " + s.tags.ref : s.tags.ref) : s.tags.name || s.tags.highway });
-      continue;
-    }
-    // vraie largeur : rectangle de même surface et même périmètre (fleuve en biais, bande de champ)
-    let A2 = 0, P = 0; for (let i = 0; i + 1 < q0.length; i++) { A2 += q0[i].a * q0[i + 1].c - q0[i + 1].a * q0[i].c; P += Math.hypot(q0[i + 1].a - q0[i].a, q0[i + 1].c - q0[i].c); }
-    const hp = P / 2, ar = Math.abs(A2) / 2, disc = hp * hp - 4 * ar, trueW = P ? (disc > 0 ? (hp - Math.sqrt(disc)) / 2 : hp / 2) : 0;
-    const len = a1 - a0, wid = Math.min(c1 - c0, trueW || c1 - c0);
-    if (s.k === "champ" && (len < 300 || wid < 40)) continue;
-    if (s.k === "eau" && (len < 300 || trueW < 50)) continue;
-    // petit carré : 300 à 600 m de long, au plus 180 m de large, le plus près de l'axe
-    const half = Math.min(90, (c1 - c0) / 2), cc = Math.max(c0 + half, Math.min(c1 - half, 0));
-    cand.push({ kind: s.k, prio: s.k === "champ" ? 1 : 2, len: Math.round(len), wid: Math.round(wid), a0, a1: Math.min(a1, a0 + 600), c0: cc - half, c1: cc + half,
-      name: s.tags.name || s.tags.crop || s.tags.landuse || s.tags.natural || "" });
+    let R;
+    if (s.line) {   // route : direction de la portion dans le secteur
+      const a = inn[0], b = inn[inn.length - 1], len = Math.hypot(b.a - a.a, b.c - a.c); if (len < 300) continue;
+      let d = deg(Math.atan2(b.c - a.c, b.a - a.a)); d = ((d + 90) % 180 + 180) % 180 - 90;
+      R = { L: len, W: 60, rel: d, phi: rad(d), ca: (a.a + b.a) / 2, cc: (a.c + b.c) / 2 };
+    } else R = minRect(inn);
+    if (!R) continue;
+    const kind = s.line ? "route" : s.k, squarish = R.L < 2 * R.W;
+    const usable = Math.abs(R.rel) <= MAX_REL ? R.L : squarish ? R.W : 0;   // longueur utilisable dans un sens proche de l'axe
+    if (usable < 300) continue;
+    if (kind === "champ" && R.W < 40) continue;
+    if (kind === "eau" && R.W < 50) continue;
+    // carré dessiné : la zone elle-même (orientée), limitée à 1000 m de long côté piste
+    const Lb = Math.min(R.L, 1000), ex = { a: Math.cos(R.phi), c: Math.sin(R.phi) }, ey = { a: -ex.c, c: ex.a };
+    let ca = R.ca, cc = R.cc;
+    if (R.L > 1000) { const sgn = ex.a >= 0 ? -1 : 1; ca += sgn * ex.a * (R.L - Lb) / 2; cc += sgn * ex.c * (R.L - Lb) / 2; }
+    const Wb = kind === "route" ? 60 : R.W, corner = (i, j) => ({ a: ca + ex.a * i * Lb / 2 + ey.a * j * Wb / 2, c: cc + ex.c * i * Lb / 2 + ey.c * j * Wb / 2 });
+    const C = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+    const relUse = Math.abs(R.rel) <= MAX_REL ? R.rel : 0;
+    const z = { kind, prio: kind === "champ" ? 1 : kind === "eau" ? 2 : 3, len: Math.round(usable), wid: kind === "route" ? null : Math.round(R.W), rel: Math.round(relUse),
+      a0: Math.min(...C.map(p => p.a)), a1: Math.max(...C.map(p => p.a)), c0: Math.min(...C.map(p => p.c)), c1: Math.max(...C.map(p => p.c)),
+      C, box: C.map(p => toLL(p.a, p.c)), name: kind === "route" ? (s.tags.ref ? (/^\d/.test(s.tags.ref) ? "route " + s.tags.ref : s.tags.ref) : s.tags.name || s.tags.highway) : s.tags.name || s.tags.landuse || s.tags.natural || "",
+      head: headw(relUse) };
+    const am = ca, cm = cc; z.dist = Math.max(0, Math.round(z.a0)); z.off = Math.round(Math.abs(deg(Math.atan2(cm, am)))); z.side = cm > 20 ? "droite" : cm < -20 ? "gauche" : "dans l'axe";
+    // note : longueur (jusqu'à 1000 m) − 8 par degré d'orientation − 6 par degré d'écart à l'axe + 4 par kt de vent de face (± 15 kt)
+    z.score = Math.min(z.len, 1000) - 8 * Math.abs(z.rel) - 6 * z.off + 4 * Math.max(-15, Math.min(15, z.head ?? 0));
+    cand.push(z);
   }
-  // classement : priorité (champ, eau, route), écart à l'axe (≤ 10°, ≤ 20°, au-delà), puis le plus long, puis le plus proche
-  for (const z of cand) { const am = (z.a0 + z.a1) / 2, cm = (z.c0 + z.c1) / 2; z.dist = Math.round(z.a0); z.off = Math.round(Math.abs(deg(Math.atan2(cm, am)))); z.side = cm > 20 ? "droite" : cm < -20 ? "gauche" : "dans l'axe";
-    z.box = [toLL(z.a0, z.c0), toLL(z.a1, z.c0), toLL(z.a1, z.c1), toLL(z.a0, z.c1)]; }
-  const ob = z => z.off <= 10 ? 0 : z.off <= 20 ? 1 : 2;
-  cand.sort((p, q) => p.prio - q.prio || ob(p) - ob(q) || Math.min(q.len, 800) - Math.min(p.len, 800) || p.dist - q.dist);
-  // pas deux carrés qui se recouvrent
-  const pick = [], over = (p, q) => !(p.a1 < q.a0 || q.a1 < p.a0 || p.c1 < q.c0 || q.c1 < p.c0);
+  cand.sort((p, q) => p.prio - q.prio || q.score - p.score || p.dist - q.dist);
+  // recouvrement réel de deux rectangles orientés (axes séparateurs)
+  const over = (p, q) => { for (const P of [p.C, q.C]) for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4], n = { a: b.c - a.c, c: a.a - b.a };
+      const pr = X => X.C.map(k => k.a * n.a + k.c * n.c); const x = pr(p), y = pr(q);
+      if (Math.max(...x) < Math.min(...y) || Math.max(...y) < Math.min(...x)) return false; } return true; };
+  const pick = [];
   for (const [k, n] of [["champ", 3], ["eau", 1], ["route", 1]]) { let c = 0; for (const z of cand) if (z.kind === k && c < n && !pick.some(p => over(p, z))) { pick.push(z); c++; } }
   return { zones: pick, total: cand.length, start: Math.round(start), end: toLL(AHEAD, 0), sector: [toLL(AHEAD, -AHEAD * tan), toLL(AHEAD, AHEAD * tan)], near: [toLL(start, -start * tan - 150), toLL(start, start * tan + 150)] };
 }
