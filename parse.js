@@ -85,6 +85,7 @@ export function parsePPS(pages) {
     : Math.max(...[d.altn1Fuel, d.altn2Fuel].filter(Number.isFinite));
   if (!Number.isFinite(d.altFuelUsed)) d.altFuelUsed = null;
   d.firstPoint = d.fpl ? firstRoutePoint(d.fpl.route) : null;
+  d.lastPoint = d.fpl ? lastRoutePoint(d.fpl.route) : null;
   d.refuelEuLb = num(m1(/ReFuelEU\s*=\s*(\d+)\s*lb/, t));
   { const w = /Wind comp:\s*(\d+)\s*KTS?\s*(HEAD|TAIL)/i.exec(t); d.windComp = w ? { kt: +w[1], head: /HEAD/i.test(w[2]) } : null; }
   d.handlers = {};
@@ -105,6 +106,17 @@ export function parsePPS(pages) {
 }
 
 // Premier point de la route FPL (on saute vitesse/niveau, DCT, SID, voies aériennes)
+// dernier point significatif de la route du plan de vol (avant la STAR / la destination)
+export function lastRoutePoint(route) {
+  for (const tok of (route || "").split(" ").reverse()) {
+    const w = tok.split("/")[0];
+    if (!w || /^[NKM]\d{3,4}[FAS]\d{3,4}$/.test(tok) || /^(DCT|IFR|VFR|STAR)$/.test(w)) continue;
+    if (/^[A-Z]{2,5}\d[A-Z]$/.test(w)) continue;            // désignation de STAR (ex. BANKO1A)
+    if (/^[A-Z]{1,2}\d{1,4}$/.test(w)) continue;             // voie aérienne (ex. L50, Q63)
+    return w;
+  }
+  return null;
+}
 export function firstRoutePoint(route) {
   for (const tok of (route || "").split(" ")) {
     const w = tok.split("/")[0];
@@ -418,6 +430,16 @@ function moraNear(legs, start, near) {      // near(debut, fin) -> le segment to
   return { max, ids };
 }
 
+// fiche « Flight Fuel Regime » du dossier (Jetfly) : régime du plan de vol (N - Commercial, G - …), type de vol
+export function parseFuelRegime(flows) {
+  const pg = (flows || []).find(t => /Flight Fuel Regime/.test(t)); if (!pg) return null;
+  const lines = pg.split("\n").map(l => l.trim());
+  const i = lines.findIndex(l => /^F ?P ?L\b/.test(l) && /M ?O ?T/.test(l));
+  const row = i >= 0 ? lines[i + 1] || "" : "";
+  const m = /^([NSGMX])\s*-\s*(.*?)\s+(YES|NO|Y ES)\s+(YES|NO|Y ES)\s+(YES|NO|Y ES)\s*$/i.exec(row) || /^([NSGMX])\s*-\s*(.+)$/.exec(row);
+  const ft = lines.findIndex(l => l.replace(/\s/g, "") === "FLIGHTTYPE");   // titres espacés « F L I G H T T Y P E »
+  return { fpl: m ? m[1] : null, reason: m ? m[2].trim() : null, flightType: ft >= 0 ? lines[ft + 1] || null : null, raw: row };
+}
 export function parseExtras(pages, raws, flows) {
   const t = pages.join("\n"), r = raws.join("\n"), fl = (flows || raws).join("\n");
   const x = {};

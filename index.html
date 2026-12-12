@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="Cache-Control" content="no-cache">
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TFORDEC</title>
 <meta name="claude:search" content="TFORDEC, tools for flight deck : un outil de préparation de vol sur tablette, organisé en check-list verticale de six sorties. On y dépose le dossier de vol PDF et la flight card de performance ; l'outil remplit la note sheet du vol et liste les points à vérifier du dossier, avec des pastilles vert, orange et rouge. Ressemble à un EFB (electronic flight bag) de pilote.">
 <link rel="icon" href="data:image/png;base64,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">
@@ -176,23 +177,23 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261212o"></script>
+<script src="config.js?v=20261213a"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261212o";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212o";
-import { AIRPORTS } from "./airports.js?v=20261212o";
-import { ABM } from "./abm.js?v=20261212o";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212o";
-import { FICHES } from "./fiches.js?v=20261212o";
+import { pdfPagesText } from "./text.js?v=20261213a";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks, parseFuelRegime } from "./parse.js?v=20261213a";
+import { AIRPORTS } from "./airports.js?v=20261213a";
+import { ABM } from "./abm.js?v=20261213a";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261213a";
+import { FICHES } from "./fiches.js?v=20261213a";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261212o").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261212o";
-import { TEMPLATE_B64 } from "./template.js?v=20261212o";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212o";
-import * as pdfjsLib from "./pdfjs.js?v=20261212o";
+import("./iac.js?v=20261213a").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261213a";
+import { TEMPLATE_B64 } from "./template.js?v=20261213a";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261213a";
+import * as pdfjsLib from "./pdfjs.js?v=20261213a";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212o";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261213a";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -218,9 +219,24 @@ const allPoints = () => !S.d ? [] : [...pointChecks(), ...(() => { const L = set
         : q.noNotam.length ? `NOTAM absents du dossier pour ${q.noNotam.join(", ")} : à consulter à part` : `Terrains en route : ${q.sites.join(", ") || "aucun"}` }]; })(),
   ...(() => { const eds = [S.d.dep, S.d.dest, S.d.alt1, S.d.alt2, S.d.fpl?.talt].filter(ic => /^E[DT]/.test(ic || "")); if (!eds.length || !DEM || deValid()) return [];
       return [{ group: "Météo des terrains", label: "Données DFS Allemagne périmées", status: "manuel", detail: `Cycle du ${deEffTxt()} terminé le ${deEnd()} : pistes et minima de ${[...new Set(eds)].join(", ")} non automatiques. Déposer les nouveaux jeux de données DFS.` }]; })(),
+  ...regimeChecks(),
   { group: "ATC", label: "Plan de vol accepté (ACK)", status: S.x?.fplAck ? "ok" : "manuel", detail: S.x?.fplAck ? `ACK trouvé : ${S.x.fplAck.text}` : "Aucun « ACK » dans les flight messages du dossier : vérifier l'acceptation du plan de vol" },
   ...accessRows().filter(r => r.v.status === "alerte").map(r => ({ group: "Météo des terrains", label: `${r.icao} (${r.role}) : ${r.v.nomet ? "pas d'information météo" : "sous les minima"}`, status: "alerte", detail: r.v.lines.join(" ; ") })),
   ...(() => { const dc = destCheck(accessRows()); return dc && dc.nAlt < 2 ? [{ group: "Météo des terrains", label: "2 dégagements destination requis (OM-A 8.1.3.10.3)", status: "alerte", detail: `${dc.why} ; ${dc.nAlt} dégagement au dossier${dc.cand.length ? " ; terrains proches avec météo : " + dc.cand.map(c => `${c.ic} ${c.nm} NM`).join(", ") : ""}` }] : []; })()];
+// Régime du plan de vol (case 8, 2e lettre) comparé à la fiche « Flight Fuel Regime » du dossier
+const REGIME = { S: "transport régulier", N: "transport non régulier (commercial)", G: "aviation générale", M: "militaire", X: "autre" };
+function regimeInfo() {
+  const d = S.d, fp = d?.fpl, t = fp?.rulesType?.[1] || null, fr = S.fr;
+  if (!fp || !t) return null;
+  if (!fr?.fpl) return { status: t === "G" ? "alerte" : "manuel", t, label: t === "G" ? "Plan de vol en G : fiche Fuel Regime introuvable" : "Fiche Fuel Regime introuvable",
+    detail: t === "G" ? "Vol déposé en aviation générale (G) : la raison du déclassement n'a pas pu être lue dans le dossier, à vérifier." : "Régime du plan de vol non comparé : fiche « Flight Fuel Regime » absente du dossier." };
+  if (fr.fpl !== t) return { status: "alerte", t, fr, label: `Régime du plan de vol ${t} ≠ Fuel Regime ${fr.fpl}`,
+    detail: `Plan de vol déposé en ${t} (${REGIME[t] || t}) alors que la fiche Fuel Regime indique ${fr.fpl} - ${fr.reason || "?"}${fr.flightType ? ` (vol ${fr.flightType})` : ""} : régime à corriger ou à justifier avant le départ.` };
+  if (t === "G") return { status: "ok", t, fr, label: `Vol en G (aviation générale) : ${fr.reason || "raison non lue"}`,
+    detail: `Raison du déclassement (Fuel Regime) : ${fr.reason || "non lue"}${fr.flightType ? ` · type de vol ${fr.flightType}` : ""}.` };
+  return { status: "ok", t, fr, label: `Régime du plan de vol ${t} conforme à la Fuel Regime`, detail: `${fr.fpl} - ${fr.reason || ""}${fr.flightType ? ` · vol ${fr.flightType}` : ""}` };
+}
+function regimeChecks() { const r = regimeInfo(); return r ? [{ group: "ATC", label: r.label, status: r.status, detail: r.detail }] : []; }
 // Cases cochées : gardées sur cet appareil, par vol
 const doneKey = () => "tfordec-done-" + (S.d?.ppsId || "aucun");
 const getDone = () => { try { return JSON.parse(store.get(doneKey()) || "[]"); } catch { return []; } };
@@ -265,7 +281,7 @@ async function handle(files, opt = {}) {
     try {
       const t = await readPdf(f);
       if (/Guru2/.test(t.raws.join("\n"))) { S.g = parseGuru(t.raws); S.gName = f.name; }
-      else { S.ppsFile = f; S.pageImg = {}; S.setopsCand = t.flows.length >= 2 && !t.flows[t.flows.length - 2].trim() ? t.flows.length - 2 : -1; S.d = parsePPS(t.pages); S.c = computePPS(S.d); S.x = parseExtras(t.pages, t.raws, t.flows); S.fbo = fboRecall(S.d); S.notams = parseNotams(t.flows); S.ppsName = f.name;
+      else { S.ppsFile = f; S.pageImg = {}; S.setopsCand = t.flows.length >= 2 && !t.flows[t.flows.length - 2].trim() ? t.flows.length - 2 : -1; S.d = parsePPS(t.pages); S.c = computePPS(S.d); S.x = parseExtras(t.pages, t.raws, t.flows); S.fbo = fboRecall(S.d); S.notams = parseNotams(t.flows); S.ppsName = f.name; S.fr = parseFuelRegime(t.flows); S.fboAuto = false;
         if (!opt.restored) dossSave(f, S.d); }
     } catch (e) { $("err").textContent = `${f.name} : ${e.message || e}`; }
   }
@@ -291,7 +307,7 @@ function aipCoverage() {
     <table class="f18" style="margin-top:10px"><tr><th>Pays</th><th>Source</th><th>Contenu</th></tr>${AIP_COUNTRIES.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></details>`;
 }
 // Vue satellite du départ et zones d'atterrissage forcé (panne moteur sous la TOSA) : OSM via le relais, image Mapbox
-let SM = null; import("./safemap.js?v=20261212o").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
+let SM = null; import("./safemap.js?v=20261213a").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
 const MAPBOX = typeof window.TFORDEC_MAPBOX === "string" && /^pk\./.test(window.TFORDEC_MAPBOX.trim()) ? window.TFORDEC_MAPBOX.trim() : null;
 const smKey = (ic, rwy, w) => `tfordec-smap3-${ic}-${rwy}-${w && w.dir !== null ? Math.round(w.dir / 10) + "/" + Math.round(w.kt / 5) : "x"}`;   // v3 : champs orientés, vent
 function smRunway(d) {
@@ -359,7 +375,7 @@ async function paintSafeMap() {
   const ap = AIRPORTS[d.dep], R = smRunway(d);
   if (!ap || !R) { box.innerHTML = `<p class="det">Vue satellite : terrain ${esc(d.dep)} ou ses pistes absents de la base.</p>`; return; }
   const hd = rwyHeading(AIRPORTS, d.dep, R.rwy), len = (ap.r.find(r => r[0] === R.rwy || r[1] === R.rwy) || [])[2] || 2000;
-  const head = `<h3>IFSD sous la TOSA : vue du départ ${esc(d.dep)} RWY ${esc(R.rwy)}</h3>
+  const head = `<h4 style="margin:6px 0">Vue du départ ${esc(d.dep)} RWY ${esc(R.rwy)}</h4>
     <div class="rp">${R.ends.map(e => `<button type="button" data-smrwy="${esc(e)}"${e === R.rwy ? ' class="on"' : ""}>RWY ${esc(e)}</button>`).join("")}<span class="det">piste : ${esc(R.src)}</span></div>`;
   box.innerHTML = head + `<p class="det smwait">Recherche des champs, de l'eau et des grandes routes sur 2 NM…</p>`;
   box.querySelectorAll("[data-smrwy]").forEach(b => b.addEventListener("click", () => { store.set(`tfordec-smrwy-${d.dep}`, b.dataset.smrwy); paintSafeMap(); }));
@@ -537,6 +553,7 @@ async function rebuild() {
   $("flight").hidden = false;
   $("flight").innerHTML = `<span><b>${esc(d.callsign)}</b> - ${esc(d.dep)}->${esc(d.dest)}</span>`;
   renderTabs(); renderView(); renderApps();
+  if (!S.fboAuto && (MAPBOX_TOKEN || mcpNs)) { S.fboAuto = true; const dd = S.d; if (dd && [dd.dep, dd.dest].some(ic => !S.fbo?.[ic])) setTimeout(() => fboLoad().catch(() => {}), 300); }
   iacLoadAll();
   esLoadAll();
   ukLoadAll();
@@ -610,7 +627,7 @@ function renderView() {
     fboPaint(); paintCharts(v);
   } else if (cur === "safety" && d) {
     const s = safetyData();
-    v.innerHTML = s.html + `<div id="smap" class="smap"></div>`;
+    v.innerHTML = s.html;
     const smRun = () => paintSafeMap().catch(e => { const b = $("smap"); if (!b) return;
       b.innerHTML = `<p class="det">Vue satellite indisponible : ${esc(e.message || e)}</p><button type="button" id="smretry">Réessayer</button>`; $("smretry").addEventListener("click", smRun); });
     smRun();
@@ -663,7 +680,7 @@ function safetyData() {
   const items = [
     li("manuel", `TOSA : ${tosa ?? "n/d"} ft`, elev !== null ? `Altitude ${d.dep} ${elev} ft + 1000 ft, arrondie à la dizaine supérieure (OM-A 8.1.1.3.1).` : "Altitude du terrain non lue."),
     li("manuel", `Décollage ${d.dep}${rwy ? " RWY " + rwy : ""}`, to ? `Vent Guru ${to.wind || "n/d"} kt${w && !w.vrb ? ` : face ${w.head} kt, travers ${w.cross} kt de ${w.side}` : ""} ; volets ${to.flaps ?? "?"}, Vr ${to.vr ?? "?"} kt, TODR ${to.todr ?? "?"} m / TORA ${to.tora ?? "?"} m.` : "Carte Guru2 du vol non chargée."),
-    li("manuel", "IFSD sous la TOSA", "Droit devant si la zone est dégagée (secteur avant). Train : envisager de le laisser sorti si la piste restante le permet."),
+    li("manuel", "IFSD sous la TOSA", `Droit devant si la zone est dégagée (secteur avant). Train : envisager de le laisser sorti si la piste restante le permet.<div id="smap" class="smap"></div>`),
     li("manuel", "IFSD au-dessus de la TOSA", `Demi-tour ${turn} pour se reposer${recip ? " en " + recip : " en sens inverse"} ; en IMC, côté vent ou côté SID (OM-B 3.10.3).`),
     rl ? li("manuel", `Reland ${rl.airport} RWY ${rl.rwy}`, `Guru2 : volets ${rl.flaps}, Vapp ${rl.vapp} kt, LDR ${rl.ldr} m / LDA ${rl.lda} m (marge ${rl.lda - rl.ldr} m), masse ${rl.lm} lb.${recip && rl.rwy !== recip ? ` Calculé en ${rl.rwy} : un retour en ${recip} n'est pas couvert par cette page.` : ""}`)
        : li("manuel", "Reland", "Pas de page « Reland » dans la carte Guru2 chargée."),
@@ -741,9 +758,10 @@ function briefingHtml() {
   const fp = d.fpl, ack = S.x?.fplAck, FI = fplItems(fp);
   const atc = by(x => /plan de vol|FPL|TALT|SET-IMC|FL de croisière|FL du plan|Terrains de déroutement|Durée totale de risque|dégagement/i.test(x.label) || x.group === "SET-IMC" || x.group === "Dégagements (météo)");
   const tbl = list => `<table class="f18">${list.map(i => `<tr><th>${esc(i.k)}/</th><td>${esc(i.txt.replace(/^[^:]+ : /, m => m))}</td></tr>`).join("")}</table>`;
-  out.push(rb("atc", "ATC flight plan", !ack ? "manuel" : worst(atc) === "alerte" ? "alerte" : "ok",
+  const rgi = regimeInfo();
+  out.push(rb("atc", "ATC flight plan", rgi?.status === "alerte" || worst(atc) === "alerte" ? "alerte" : !ack || rgi?.status === "manuel" ? "manuel" : "ok",
     fp ? `${ack ? "ACK reçu" : "<b>ACK non trouvé</b>"} · ${esc(fp.rulesType)} · FL${String(d.crzFl).padStart(3, "0")} · ${esc(d.firstPoint || "")} … · ALTN ${esc((fp.altns || []).join(" "))}${fp.talt ? " · TALT " + esc(fp.talt) : ""}` : "plan de vol non lu",
-    `<ul class="checks"><li><span class="pill ${ack ? "ok" : "manuel"}">${ack ? "ACK" : "à vérifier"}</span><div>${ack ? `Plan de vol accepté (ACK) : ${esc(ack.text)}` : "Aucun « ACK » dans les flight messages du dossier : vérifier que le plan de vol est accepté avant le départ"}</div></li></ul>
+    `<ul class="checks"><li><span class="pill ${ack ? "ok" : "manuel"}">${ack ? "ACK" : "à vérifier"}</span><div>${ack ? `Plan de vol accepté (ACK) : ${esc(ack.text)}` : "Aucun « ACK » dans les flight messages du dossier : vérifier que le plan de vol est accepté avant le départ"}</div></li>${(() => { const r = regimeInfo(); return r ? `<li><span class="pill ${r.status}">${r.status === "alerte" ? "Alerte" : r.status === "manuel" ? "À vérifier" : r.t === "G" ? "G" : "OK"}</span><div>${esc(r.label)}<div class="det">${esc(r.detail)}</div></div></li>` : ""; })()}</ul>
      ${fp ? `<p class="det"><b>Case 8</b> : ${esc(FI?.f8 || fp.rulesType)} · <b>EOBT</b> ${esc(fp.eobt || "")}Z · <b>EET</b> ${esc((fp.eet || "").replace(/^(\d\d)(\d\d)$/, "$1 h $2"))} · <b>${esc(fp.adep)} → ${esc(fp.ades)}</b></p>
        <p class="det"><b>Route</b> : <code>${esc(fp.route)}</code></p>
        <h3 style="font-size:15px">Case 18</h3>${FI?.f18?.length ? tbl(FI.f18) : `<p class="det">Case 18 non lue.</p>`}
@@ -916,7 +934,7 @@ async function setopsOcr() {
 const AIRPORTS_OA = {};
 // Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
 let DEM = null;
-import("./de-data.js?v=20261212o").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+import("./de-data.js?v=20261213a").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
 const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
 const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
 const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");

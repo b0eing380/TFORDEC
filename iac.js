@@ -137,11 +137,13 @@ export function windRunway(rwys, wind, hdgOf) {
   const m = /^(\d{3}|VRB)(\d{2,3})(G\d{2,3})?KT$/.exec(wind || "");
   if (!m) return { rwy: null, ambiguous: true, why: "vent inconnu" };
   const spd = +m[2];
-  if (m[1] === "VRB" || spd < 5) return { rwy: null, ambiguous: true, why: m[1] === "VRB" ? "vent variable" : `vent faible (${spd} kt)` };
-  const sc = rwys.map(r => { const h = hdgOf(r); return { r, head: h === null ? null : spd * Math.cos(((+m[1] - h + 540) % 360 - 180) * Math.PI / 180) }; }).filter(x => x.head !== null).sort((a, b) => b.head - a.head);
+  if (m[1] === "VRB") return { rwy: null, ambiguous: true, why: `vent variable ${spd} kt` };
+  const sc = rwys.map(r => { const h = hdgOf(r); return { r, h, head: h === null ? null : spd * Math.cos(((+m[1] - h + 540) % 360 - 180) * Math.PI / 180) }; }).filter(x => x.head !== null).sort((a, b) => b.head - a.head);
   if (!sc.length) return { rwy: null, ambiguous: true, why: "cap de piste inconnu" };
-  if (sc.length > 1 && sc[0].head - sc[1].head < 3) return { rwy: sc[0].r, ambiguous: true, why: "vent travers, deux pistes possibles" };
-  return { rwy: sc[0].r, ambiguous: false, why: `vent ${m[1]}°/${spd} kt` };
+  // piste retenue dès qu'elle a plus de 2 kt de vent de face ; deux pistes au même cap (parallèles) ne sont pas un doute
+  const best = sc[0];
+  if (best.head > 2) return { rwy: best.r, ambiguous: false, why: `vent ${m[1]}°/${spd} kt, ${Math.round(best.head)} kt de face` };
+  return { rwy: best.r, ambiguous: true, why: spd < 3 ? `vent faible (${spd} kt)` : `vent travers (${Math.round(Math.max(best.head, 0))} kt de face au mieux)` };
 }
 
 // MSA 25 NM d'une carte IAC (cartouche « MSA ») : plus haute altitude des secteurs, en ft

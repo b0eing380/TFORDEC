@@ -67,6 +67,8 @@ export async function fillNoteSheet(PDFLib, templateBytes, d, c, g, opts = {}) {
   }
   // ATC CLEARANCE (départ) : premier point de la route du plan de vol
   if (d.firstPoint) txt(170.0, 153.0, d.firstPoint, 9);
+  // ATC CLEARANCE (arrivée, page de droite) : dernier point de la route, coin bas gauche de la case
+  if (d.lastPoint) txt(581.0, 305.0, d.lastPoint, 9);
   txt(178.0, 128.0, d.minReq, 7.5);
 
   // Bandeau grisé TAKE-OFF DATA : passagers
