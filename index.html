@@ -67,6 +67,13 @@ table.wx code{font:13px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
 .files{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:14px}
 .chip{padding:4px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
 .err{color:var(--bad);font-weight:600;margin-top:10px}
+.cbrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.cbrow input{flex:1 1 240px;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+#restore{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--card)}
+#restore .q{font-size:17px;font-weight:600;margin:0 0 10px}
+#restore .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#restore .others{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
+#restore .others button{font-size:14px}
 </style>
 <section class="band" style="padding-bottom:8px"><div class="wrap">
   <div id="wxp" hidden></div>
@@ -76,6 +83,12 @@ table.wx code{font:13px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
     <span class="btn primary" aria-hidden="true">Choisir les PDF</span>
     <p>Dossier PPS (obligatoire) et flight card Guru2 (facultatif), ensemble ou l'un après l'autre. Les fichiers sont lus sur cet appareil : rien n'est envoyé.</p>
   </label>
+  <div class="cbrow" id="cbrow" hidden>
+    <button type="button" class="btn primary" id="cbpaste">Coller le lien CrewBriefing</button>
+    <input type="url" id="cburl" placeholder="ou colle le lien ici" autocomplete="off" spellcheck="false" aria-label="Lien CrewBriefing">
+    <button type="button" class="btn" id="cbgo">Ouvrir</button>
+  </div>
+  <div id="restore" hidden></div>
   <div class="files" id="files"></div>
   <div class="err" id="err" role="alert"></div>
 </div></section>
@@ -148,23 +161,23 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261211n"></script>
+<script src="config.js?v=20261212a"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261211n";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261211n";
-import { AIRPORTS } from "./airports.js?v=20261211n";
-import { ABM } from "./abm.js?v=20261211n";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261211n";
-import { FICHES } from "./fiches.js?v=20261211n";
+import { pdfPagesText } from "./text.js?v=20261212a";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212a";
+import { AIRPORTS } from "./airports.js?v=20261212a";
+import { ABM } from "./abm.js?v=20261212a";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212a";
+import { FICHES } from "./fiches.js?v=20261212a";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261211n").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261211n";
-import { TEMPLATE_B64 } from "./template.js?v=20261211n";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261211n";
-import * as pdfjsLib from "./pdfjs.js?v=20261211n";
+import("./iac.js?v=20261212a").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261212a";
+import { TEMPLATE_B64 } from "./template.js?v=20261212a";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212a";
+import * as pdfjsLib from "./pdfjs.js?v=20261212a";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261211n";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212a";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -231,16 +244,84 @@ async function readPdf(file) {
   const pdf = await pdfjsLib.getDocument({ data }).promise;
   return pdfPagesText(pdf);
 }
-async function handle(files) {
+async function handle(files, opt = {}) {
   $("err").textContent = "";
+  $("restore").hidden = true;
   for (const f of files) {
     try {
       const t = await readPdf(f);
       if (/Guru2/.test(t.raws.join("\n"))) { S.g = parseGuru(t.raws); S.gName = f.name; }
-      else { S.ppsFile = f; S.pageImg = {}; S.setopsCand = t.flows.length >= 2 && !t.flows[t.flows.length - 2].trim() ? t.flows.length - 2 : -1; S.d = parsePPS(t.pages); S.c = computePPS(S.d); S.x = parseExtras(t.pages, t.raws, t.flows); S.fbo = fboRecall(S.d); S.notams = parseNotams(t.flows); S.ppsName = f.name; }
+      else { S.ppsFile = f; S.pageImg = {}; S.setopsCand = t.flows.length >= 2 && !t.flows[t.flows.length - 2].trim() ? t.flows.length - 2 : -1; S.d = parsePPS(t.pages); S.c = computePPS(S.d); S.x = parseExtras(t.pages, t.raws, t.flows); S.fbo = fboRecall(S.d); S.notams = parseNotams(t.flows); S.ppsName = f.name;
+        if (!opt.restored) dossSave(f, S.d); }
     } catch (e) { $("err").textContent = `${f.name} : ${e.message || e}`; }
   }
   await rebuild();
+}
+
+// Dossiers gardés sur cet appareil (IndexedDB), effacés 48 h après réception
+const DOSS_TTL = 48 * 3600e3;
+function dossDb() {
+  return new Promise((ok, ko) => { try { const r = indexedDB.open("tfordec", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("dossiers", { keyPath: "id" });
+    r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); } catch (e) { ko(e); } });
+}
+async function dossTx(mode, fn) {
+  const db = await dossDb();
+  return new Promise((ok, ko) => { const tx = db.transaction("dossiers", mode), st = tx.objectStore("dossiers"); let out;
+    Promise.resolve(fn(st, v => { out = v; })).catch(ko); tx.oncomplete = () => ok(out); tx.onerror = () => ko(tx.error); });
+}
+async function dossSave(file, d) {
+  try {
+    const id = d?.ppsId || file.name;
+    const rec = { id, at: Date.now(), name: file.name, callsign: d?.callsign || id, dep: d?.dep || "", dest: d?.dest || "", eobt: d?.eobt || "", blob: new Blob([await file.arrayBuffer()], { type: "application/pdf" }) };
+    await dossTx("readwrite", st => { st.put(rec); });
+  } catch (e) { console.warn("dossier non enregistré", e); }
+}
+async function dossList() {
+  try {
+    const all = await dossTx("readonly", (st, set) => { const r = st.getAll(); r.onsuccess = () => set(r.result); });
+    const now = Date.now(), old = all.filter(r => now - r.at > DOSS_TTL);
+    if (old.length) await dossTx("readwrite", st => { old.forEach(r => st.delete(r.id)); });
+    return all.filter(r => now - r.at <= DOSS_TTL).sort((a, b) => b.at - a.at);
+  } catch { return []; }
+}
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? `il y a ${m} min` : `il y a ${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
+const dossLab = r => `${r.callsign} ${r.dep}→${r.dest}${r.eobt ? " · EOBT " + r.eobt : ""}`;
+async function dossOpen(r) {
+  $("restore").hidden = true;
+  await handle([new File([r.blob], r.name, { type: "application/pdf" })], { restored: true });
+}
+async function dossPrompt() {
+  if (S.d) return;
+  const L = await dossList(); if (!L.length || S.d) return;
+  const [r, ...rest] = L, box = $("restore");
+  box.innerHTML = `<p class="q">Souhaitez-vous ouvrir ${esc(dossLab(r))} ?</p>
+    <div class="row"><button type="button" class="btn primary" data-doss="0">Oui</button><button type="button" class="btn" data-doss="no">Non</button><span class="det">reçu ${esc(ago(r.at))}</span></div>
+    ${rest.length ? `<div class="others"><span class="det">Autres dossiers (48 h) :</span>${rest.map((x, i) => `<button type="button" class="btn" data-doss="${i + 1}">${esc(dossLab(x))}</button>`).join("")}</div>` : ""}`;
+  box.hidden = false;
+  box.onclick = e => { const b = e.target.closest("[data-doss]"); if (!b) return;
+    if (b.dataset.doss === "no") { box.hidden = true; return; }
+    dossOpen(L[+b.dataset.doss]); };
+}
+
+// Lien CrewBriefing : téléchargé par le relais (le navigateur ne peut pas le lire directement)
+const CB_RE = /https:\/\/(?:www\.)?crewbriefing\.com\/efbservice\d+\/documentLink\.aspx\?[^\s"'<>]+/i;
+async function cbOpen(text) {
+  const m = CB_RE.exec(text || "");
+  if (!m) { $("err").textContent = "Pas de lien CrewBriefing reconnu (il doit commencer par https://www.crewbriefing.com/efbservice…/documentLink.aspx)."; return; }
+  if (!WXRELAY) { $("err").textContent = "Relais non configuré (config.js) : impossible de télécharger le lien."; return; }
+  $("err").textContent = ""; toast("Téléchargement du dossier CrewBriefing…");
+  try {
+    const r = await fetch(`${WXRELAY}?cb=${encodeURIComponent(m[0])}`, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 400 ? "le relais refuse ce lien : redéploie le relais avec relais-worker.js" : `réponse ${r.status} du relais`);
+    const buf = await r.arrayBuffer(), head = new TextDecoder().decode(new Uint8Array(buf.slice(0, 5)));
+    if (head !== "%PDF-") throw new Error("le lien n'a pas renvoyé de PDF (lien expiré ?)");
+    const cd = r.headers.get("Content-Disposition") || "", fn = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+    const name = fn ? decodeURIComponent(fn[1]).trim() : "Dossier CrewBriefing.pdf";
+    $("cburl").value = "";
+    await handle([new File([buf], name, { type: "application/pdf" })]);
+    toast(`Dossier ${S.d?.callsign || ""} chargé depuis CrewBriefing`);
+  } catch (e) { $("err").textContent = `Lien CrewBriefing : ${e.message || e}`; }
 }
 function setImcGet(d) { try { return JSON.parse(localStorage.getItem("tfordec-setimc-" + d.ppsId) || "null"); } catch { return null; } }
 function setImcPut(d, v) { try { localStorage.setItem("tfordec-setimc-" + d.ppsId, JSON.stringify(v)); } catch {} }
@@ -646,7 +727,7 @@ async function setopsOcr() {
 const AIRPORTS_OA = {};
 // Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
 let DEM = null;
-import("./de-data.js?v=20261211n").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+import("./de-data.js?v=20261212a").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
 const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
 const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
 const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");
@@ -1177,7 +1258,23 @@ $("file").addEventListener("change", e => { handle([...e.target.files]); e.targe
 const drop = $("drop");
 drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); handle([...e.dataTransfer.files].filter(f => /pdf$/i.test(f.name) || f.type === "application/pdf")); });
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over");
+  const fs = [...e.dataTransfer.files].filter(f => /pdf$/i.test(f.name) || f.type === "application/pdf");
+  if (fs.length) handle(fs); else cbOpen(e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain")); });
+if (WXRELAY) {
+  $("cbrow").hidden = false;
+  $("cbpaste").addEventListener("click", async () => {
+    let t = "";
+    try { t = await navigator.clipboard.readText(); } catch { t = ""; }
+    if (CB_RE.test(t)) cbOpen(t);
+    else { $("cburl").focus(); $("err").textContent = t ? "Le presse-papiers ne contient pas de lien CrewBriefing." : "Lecture du presse-papiers refusée : colle le lien dans le champ (appui long → Coller)."; }
+  });
+  $("cbgo").addEventListener("click", () => cbOpen($("cburl").value));
+  $("cburl").addEventListener("paste", e => { const t = e.clipboardData?.getData("text") || ""; if (CB_RE.test(t)) { e.preventDefault(); cbOpen(t); } });
+  $("cburl").addEventListener("keydown", e => { if (e.key === "Enter") cbOpen($("cburl").value); });
+  const h = /^#cb=(.+)$/.exec(location.hash); if (h) { history.replaceState(null, "", location.pathname); cbOpen(decodeURIComponent(h[1])); }
+}
+dossPrompt();
 renderTabs();
 }
 </script>
