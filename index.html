@@ -217,24 +217,24 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261213f"></script>
+<script src="config.js?v=20261213g"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261213f";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks, parseFuelRegime } from "./parse.js?v=20261213f";
-import { AIRPORTS } from "./airports.js?v=20261213f";
-import { ABM } from "./abm.js?v=20261213f";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261213f";
-import { FICHES } from "./fiches.js?v=20261213f";
-import { guruPlan, fmtWind } from "./guru.js?v=20261213f";
+import { pdfPagesText } from "./text.js?v=20261213g";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks, parseFuelRegime } from "./parse.js?v=20261213g";
+import { AIRPORTS } from "./airports.js?v=20261213g";
+import { ABM } from "./abm.js?v=20261213g";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261213g";
+import { FICHES } from "./fiches.js?v=20261213g";
+import { guruPlan, fmtWind } from "./guru.js?v=20261213g";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261213f").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261213f";
-import { TEMPLATE_B64 } from "./template.js?v=20261213f";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261213f";
-import * as pdfjsLib from "./pdfjs.js?v=20261213f";
+import("./iac.js?v=20261213g").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261213g";
+import { TEMPLATE_B64 } from "./template.js?v=20261213g";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261213g";
+import * as pdfjsLib from "./pdfjs.js?v=20261213g";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261213f";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261213g";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -348,7 +348,7 @@ function aipCoverage() {
     <table class="f18" style="margin-top:10px"><tr><th>Pays</th><th>Source</th><th>Contenu</th></tr>${AIP_COUNTRIES.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></details>`;
 }
 // Vue satellite du départ et zones d'atterrissage forcé (panne moteur sous la TOSA) : OSM via le relais, image Mapbox
-let SM = null; import("./safemap.js?v=20261213f").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
+let SM = null; import("./safemap.js?v=20261213g").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
 const MAPBOX = typeof window.TFORDEC_MAPBOX === "string" && /^pk\./.test(window.TFORDEC_MAPBOX.trim()) ? window.TFORDEC_MAPBOX.trim() : null;
 const smKey = (ic, rwy, w) => `tfordec-smap3-${ic}-${rwy}-${w && w.dir !== null ? Math.round(w.dir / 10) + "/" + Math.round(w.kt / 5) : "x"}`;   // v3 : champs orientés, vent
 function smRunway(d) {
@@ -483,7 +483,7 @@ const APPS = [["guru", "Guru", "GURU"], ["taillog", "Taillog", "TAIL<br>LOG"], [
 function appState(id) {
   const d = S.d;
   if (id === "foreflight") { const u = d ? foreflightUrl(d) : null; return { href: u, dot: u ? "ok" : "", tip: u ? "Ouvrir la route dans ForeFlight (LX-5BL)" : "Charge un dossier pour ouvrir la route dans ForeFlight" }; }
-  if (id === "ctot") return { dot: d?.regOfp ? "ok" : "", tip: d?.regOfp ? `Copier ${d.regOfp} pour CTOT` : "Charge un dossier pour copier l'immatriculation" };
+  if (id === "ctot") return { dot: d?.regOfp ? "ok" : "", tip: d?.regOfp ? `Copier ${d.regOfp} et ouvrir CTOT` : "Charge un dossier pour copier l'immatriculation" };
   if (id === "guru") return { dot: d ? "ok" : "", tip: d ? "Préparer et créer le vol dans Guru2" : "Charge un dossier pour préparer Guru2" };
   return { tip: LINKS.taillog ? "Ouvrir Taillog" : "Taillog : lien à venir" };
 }
@@ -497,8 +497,8 @@ async function appTap(id) {
   const d = S.d;
   if (id === "ctot") {
     if (!d?.regOfp) { toast("Charge d'abord un dossier."); return; }
-    try { await navigator.clipboard.writeText(d.regOfp); toast(`${d.regOfp} copié pour CTOT`); } catch { toast(`Copie refusée : ${d.regOfp}`); }
-    if (LINKS.ctot) location.href = LINKS.ctot;
+    try { await navigator.clipboard.writeText(d.regOfp); toast(`${d.regOfp} copié : colle-le dans la recherche CTOT`); } catch { toast(`Copie refusée : ${d.regOfp}`); }
+    location.href = LINKS.ctot || "ctotapp://";   // lien d'ouverture de l'app CTOT (Info.plist : ctotapp)
   } else if (id === "guru") {
     if (!d) { toast("Charge d'abord un dossier."); return; } guruShow();
   } else if (id === "taillog") {
@@ -978,7 +978,7 @@ async function setopsOcr() {
 const AIRPORTS_OA = {};
 // Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
 let DEM = null;
-import("./de-data.js?v=20261213f").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+import("./de-data.js?v=20261213g").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
 const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
 const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
 const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");
