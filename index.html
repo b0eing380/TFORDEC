@@ -176,23 +176,23 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261212h"></script>
+<script src="config.js?v=20261212i"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261212h";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212h";
-import { AIRPORTS } from "./airports.js?v=20261212h";
-import { ABM } from "./abm.js?v=20261212h";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212h";
-import { FICHES } from "./fiches.js?v=20261212h";
+import { pdfPagesText } from "./text.js?v=20261212i";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212i";
+import { AIRPORTS } from "./airports.js?v=20261212i";
+import { ABM } from "./abm.js?v=20261212i";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212i";
+import { FICHES } from "./fiches.js?v=20261212i";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261212h").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261212h";
-import { TEMPLATE_B64 } from "./template.js?v=20261212h";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212h";
-import * as pdfjsLib from "./pdfjs.js?v=20261212h";
+import("./iac.js?v=20261212i").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261212i";
+import { TEMPLATE_B64 } from "./template.js?v=20261212i";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212i";
+import * as pdfjsLib from "./pdfjs.js?v=20261212i";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212h";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212i";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -291,7 +291,7 @@ function aipCoverage() {
     <table class="f18" style="margin-top:10px"><tr><th>Pays</th><th>Source</th><th>Contenu</th></tr>${AIP_COUNTRIES.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></details>`;
 }
 // Vue satellite du départ et zones d'atterrissage forcé (panne moteur sous la TOSA) : OSM via le relais, image Mapbox
-let SM = null; import("./safemap.js?v=20261212h").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
+let SM = null; import("./safemap.js?v=20261212i").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
 const MAPBOX = typeof window.TFORDEC_MAPBOX === "string" && /^pk\./.test(window.TFORDEC_MAPBOX.trim()) ? window.TFORDEC_MAPBOX.trim() : null;
 const smKey = (ic, rwy) => `tfordec-smap-${ic}-${rwy}`;
 function smRunway(d) {
@@ -326,7 +326,8 @@ async function paintSafeMap() {
   if (!A) {
     if (!WXRELAY) { box.innerHTML = head + `<p class="det">Relais non configuré : analyse impossible.</p>`; return; }
     const q = SM.queryBox({ lat: ap.lat, lon: ap.lon }, hd.hdg, len);
-    const r = await fetch(`${WXRELAY}?osm=${q.join(",")}`); if (!r.ok) throw new Error(r.status === 400 ? "relais à redéployer" : `données OSM : réponse ${r.status}`);
+    const r = await fetch(`${WXRELAY}?osm=${q.join(",")}`);
+    if (!r.ok) { const t = r.status === 502 ? (await r.text()).slice(0, 200) : ""; throw new Error(r.status === 400 ? "relais à redéployer" : r.status === 522 || r.status === 524 ? "serveur OpenStreetMap trop lent (réponse " + r.status + ") : redéploie le dernier relais, puis réessaie" : t || `données OSM : réponse ${r.status}`); }
     const els = (await r.json()).elements || [];
     let rw = SM.osmRunway(els, R.rwy, hd.hdg), est = false;
     if (!rw) { const L = SM.local({ lat: ap.lat, lon: ap.lon }), h = hd.hdg * Math.PI / 180, u = { x: Math.sin(h), y: Math.cos(h) };
@@ -870,7 +871,7 @@ async function setopsOcr() {
 const AIRPORTS_OA = {};
 // Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
 let DEM = null;
-import("./de-data.js?v=20261212h").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+import("./de-data.js?v=20261212i").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
 const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
 const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
 const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");
