@@ -82,6 +82,11 @@ header{border-bottom:1px solid var(--line)}
 #gurup .gcard h4{margin:0 0 6px;font-size:15px}
 #gurup .ggo{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
 #gurup .det{font-size:13px;margin:4px 0 0}
+#gurup .gtab td.v{font:700 16px/1.25 Archivo,system-ui,sans-serif;white-space:normal}
+#gurup .gtab td{font-size:14px}#gurup tr.grow{cursor:pointer}#gurup tr.gdet td{background:var(--card);border-bottom:2px solid var(--line)}
+#gurup .gok{color:var(--ok);font-weight:800}#gurup details{margin:8px 0}#gurup summary{cursor:pointer;font-weight:600;font-size:14px}
+#gurup .gmass{font-size:15px}#gurup .gmass label{flex-direction:row;align-items:center;font-size:15px;gap:8px}
+#gurup .btn.small{min-height:32px;padding:0 10px;font-size:13px}
 #gurup .btn.primary{background:var(--pen);border-color:var(--pen);color:#fff;text-decoration:none;display:inline-flex;align-items:center}#gurup .btn.off{opacity:.5;pointer-events:none}#gurup .warn{color:var(--warn)}#gurup .bad{color:var(--bad)}
 #wxp h2{margin:0 0 6px;font-size:20px}#wxp ol{margin:8px 0 12px;padding-left:22px}#wxp li{margin:4px 0}
 #wxp textarea{width:100%;min-height:120px;font:14px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink)}
@@ -136,7 +141,19 @@ ol.cl .tick{flex:none;width:52px;min-height:58px;border:0;border-radius:0;backgr
 ol.cl .tick span{width:24px;height:24px;border:2px solid var(--line);border-radius:6px;display:grid;place-items:center;font-size:16px;color:#fff}
 ol.cl .tick[aria-pressed=true] span{background:var(--ok);border-color:var(--ok)}
 ol.cl a{flex:1;display:flex;flex-direction:column;justify-content:center;padding:8px 12px 8px 0;color:var(--ink);text-decoration:none}
-ol.cl a b{font-size:16px}ol.cl a small{font-size:13px;color:var(--mute)}
+ol.cl a b{font-size:18px;line-height:1.2}ol.cl a small{font-size:13px;color:var(--mute);margin-top:2px}
+@media(max-width:900px){
+  #tabsnav{position:sticky;top:0;z-index:20;background:var(--bg);padding:8px 0;margin:0 0 6px}
+  ol.cl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:0;border-radius:0;gap:6px;overflow:visible}
+  ol.cl li{border:1px solid var(--line);border-radius:12px;border-top:1px solid var(--line)!important;flex-direction:column;align-items:stretch;position:relative;background:var(--bg)}
+  ol.cl li.cur{background:var(--card);box-shadow:inset 0 -4px 0 var(--pen)}
+  ol.cl .tick{position:absolute;top:4px;right:2px;width:36px;min-height:36px}
+  ol.cl .tick span{width:20px;height:20px;font-size:13px}
+  ol.cl a{padding:10px 34px 10px 12px;min-height:64px;justify-content:flex-start}
+  ol.cl a b{font-size:17px}
+  .view{scroll-margin-top:96px}
+}
+@media(max-width:600px){ol.cl{grid-template-columns:repeat(2,minmax(0,1fr))}.view{scroll-margin-top:160px}}
 ol.cl li.done a b{text-decoration:line-through;text-decoration-color:var(--mute)}
 ol.cl small.al{color:var(--bad);font-weight:600}
 .view{padding-top:0}
@@ -152,14 +169,21 @@ ol.cl small.al{color:var(--bad);font-weight:600}
 .sum b{font-size:24px;display:block;line-height:1.1}
 h3{margin:22px 0 8px;font-size:17px}
 ul.checks{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
-ul.checks li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 14px;padding:10px 0;border-bottom:1px solid var(--line)}
+ul.checks li{display:grid;grid-template-columns:max-content minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:start}
+ul.checks li{min-height:44px;font-size:16px}ul.checks li.exp{cursor:pointer}ul.checks li.exp::after{content:"›";color:var(--mute);font-size:20px;line-height:1;transition:transform .15s}ul.checks li.exp.open::after{transform:rotate(90deg)}
+ul.checks li.exp:not(.open) > div > :is(.det,div,details,ul,table,figure,p,code,br,.rwypick,.mined){display:none}
+ul.checks li .pill.none{visibility:hidden;padding:0;border:0;width:0;min-width:0}
+body.loaded #drop,body.loaded #files,body.loaded #cbrow{display:none}body.loaded > section.band:has(#drop){padding-top:0;padding-bottom:0}body.loaded .brand .logo{width:min(420px,58vw)}body.loaded .brand .script{width:min(290px,42vw)}body.loaded.showdrop #drop,body.loaded.showdrop #files{display:flex}
+.flight .chg{font:600 13px/1 Archivo,system-ui,sans-serif;min-height:30px;padding:0 10px;margin-left:10px;border-radius:8px;vertical-align:middle}
+ul.nt summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}ul.nt details[open] summary{white-space:normal}ul.nt .ncat{display:inline!important;margin-right:6px!important}
+details.info{margin:4px 0 8px}details.info > summary{cursor:pointer;font-size:13px;color:var(--mute);list-style:none}details.info > summary::-webkit-details-marker{display:none}
 .pill{align-self:start;justify-self:start;font-size:13px;font-weight:800;padding:3px 9px;border-radius:99px;border:1.5px solid currentColor;white-space:nowrap}
 .sat{display:block;width:100%;max-width:800px;border-radius:10px;margin:8px 0 4px}
 .setimc{border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:14px;line-height:1.9}.setimc input{font:inherit;padding:2px 6px;border:1px solid var(--line,#ccc);border-radius:6px;margin:0 8px 0 4px}
 .pill.ok{color:var(--ok)}.pill.alerte{color:var(--bad)}.pill.manuel{color:var(--warn)}.pill.tem{color:var(--pen)}
 .det{color:var(--mute);font-size:14px}
 .soon{max-width:70ch}.soon li{margin:4px 0}
-@media(max-width:600px){ul.checks li{grid-template-columns:1fr}}
+@media(max-width:600px){ul.checks li{grid-template-columns:max-content minmax(0,1fr) auto}}
 ul.nl li{display:block}
 .ncat{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;color:var(--warn);margin-right:8px}
 .adq{border:1px solid var(--warn);border-radius:10px;padding:8px 12px;margin:6px 0 10px;font-size:14px;line-height:1.6}
@@ -171,7 +195,7 @@ ul.nl li{display:block}
 .rbs::-webkit-details-marker{display:none}
 details.rb>.rbs::after{content:"›";position:absolute;right:16px;top:10px;font-size:22px;line-height:1;color:var(--mute);transition:transform .15s}
 details.rb[open]>.rbs::after{transform:rotate(90deg)}
-.rbs b{flex:none;font-size:16px}.rbs .rs{flex:1 1 260px;color:var(--mute);font-size:14px;line-height:1.4}
+.rbs b{flex:none;font-size:19px}.rbs .rs{flex:1 1 260px;color:var(--mute);font-size:14px;line-height:1.4}
 .dot{flex:none;width:12px;height:12px;border-radius:50%;background:var(--mute);align-self:center}.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}.dot.info{background:transparent;border:2px solid var(--mute)}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .rbb{padding:4px 14px 12px;border-top:1px solid var(--line)}.rbb h3{font-size:15px}
@@ -188,29 +212,29 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
 </style>
 <main class="band" style="padding-top:8px"><div class="wrap">
   <div class="layout">
-    <nav aria-label="Check-list des sorties"><ol class="cl" id="tabs"></ol></nav>
+    <nav id="tabsnav" aria-label="Check-list des sorties"><ol class="cl" id="tabs"></ol></nav>
     <section class="view" id="view"><p class="empty">Dépose le dossier PPS pour commencer.</p></section>
   </div>
 </div></main>
 
-<script src="config.js?v=20261213c"></script>
+<script src="config.js?v=20261213f"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261213c";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks, parseFuelRegime } from "./parse.js?v=20261213c";
-import { AIRPORTS } from "./airports.js?v=20261213c";
-import { ABM } from "./abm.js?v=20261213c";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261213c";
-import { FICHES } from "./fiches.js?v=20261213c";
-import { guruPlan, fmtWind } from "./guru.js?v=20261213c";
+import { pdfPagesText } from "./text.js?v=20261213f";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks, parseFuelRegime } from "./parse.js?v=20261213f";
+import { AIRPORTS } from "./airports.js?v=20261213f";
+import { ABM } from "./abm.js?v=20261213f";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261213f";
+import { FICHES } from "./fiches.js?v=20261213f";
+import { guruPlan, fmtWind } from "./guru.js?v=20261213f";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261213c").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261213c";
-import { TEMPLATE_B64 } from "./template.js?v=20261213c";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261213c";
-import * as pdfjsLib from "./pdfjs.js?v=20261213c";
+import("./iac.js?v=20261213f").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261213f";
+import { TEMPLATE_B64 } from "./template.js?v=20261213f";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261213f";
+import * as pdfjsLib from "./pdfjs.js?v=20261213f";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261213c";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261213f";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -324,7 +348,7 @@ function aipCoverage() {
     <table class="f18" style="margin-top:10px"><tr><th>Pays</th><th>Source</th><th>Contenu</th></tr>${AIP_COUNTRIES.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></details>`;
 }
 // Vue satellite du départ et zones d'atterrissage forcé (panne moteur sous la TOSA) : OSM via le relais, image Mapbox
-let SM = null; import("./safemap.js?v=20261213c").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
+let SM = null; import("./safemap.js?v=20261213f").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
 const MAPBOX = typeof window.TFORDEC_MAPBOX === "string" && /^pk\./.test(window.TFORDEC_MAPBOX.trim()) ? window.TFORDEC_MAPBOX.trim() : null;
 const smKey = (ic, rwy, w) => `tfordec-smap3-${ic}-${rwy}-${w && w.dir !== null ? Math.round(w.dir / 10) + "/" + Math.round(w.kt / 5) : "x"}`;   // v3 : champs orientés, vent
 function smRunway(d) {
@@ -568,7 +592,9 @@ async function rebuild() {
   S.pdfBytes = await fillNoteSheet(window.PDFLib, tpl, d, S.c, S.useGuru ? S.g : null, opts);
   const pax = d.pax ? `${d.paxTotal} PAX` : "PAX n/d";
   $("flight").hidden = false;
-  $("flight").innerHTML = `<span><b>${esc(d.callsign)}</b> - ${esc(d.dep)}->${esc(d.dest)}</span>`;
+  $("flight").innerHTML = `<span><b>${esc(d.callsign)}</b> - ${esc(d.dep)}->${esc(d.dest)}</span><button type="button" class="chg" id="chgdoss">${document.body.classList.contains("showdrop") ? "Masquer" : "Changer"}</button>`;
+  document.body.classList.add("loaded");
+  $("chgdoss").onclick = () => { document.body.classList.toggle("showdrop"); $("chgdoss").textContent = document.body.classList.contains("showdrop") ? "Masquer" : "Changer"; };
   renderTabs(); renderView(); renderApps();
   if (!S.fboAuto && (MAPBOX_TOKEN || mcpNs)) { S.fboAuto = true; const dd = S.d; if (dd && [dd.dep, dd.dest].some(ic => !S.fbo?.[ic])) setTimeout(() => fboLoad().catch(() => {}), 300); }
   iacLoadAll();
@@ -694,7 +720,7 @@ function safetyData() {
   const rwy = to?.rwy || null, h = rwy ? rwyHeading(AIRPORTS, d.dep, rwy) : null, w = to?.wind && h ? windComp(to.wind, h.hdg) : null;
   const recip = rwy ? String(((parseInt(rwy, 10) + 17) % 36) + 1).padStart(2, "0") + ({ L: "R", R: "L", C: "C" }[rwy.slice(-1)] || "") : null;
   const turn = w && !w.vrb && w.side !== "axe" ? `à ${w.side} (vent ${to.wind} kt de ${w.side})` : "côté vent (vent variable ou dans l'axe : décider au briefing)";
-  const li = (pill, title, det) => `<li><span class="pill ${pill}">${pill === "alerte" ? "attention" : pill === "tem" ? "TEM" : "info"}</span><div>${title}<div class="det">${det}</div></div></li>`;
+  const li = (pill, title, det) => `<li><span class="pill ${pill === "manuel" ? "none" : pill}">${pill === "alerte" ? "attention" : pill === "tem" ? "TEM" : ""}</span><div>${title}<div class="det">${det}</div></div></li>`;
   const items = [
     li("manuel", `TOSA : ${tosa ?? "n/d"} ft`, elev !== null ? `Altitude ${d.dep} ${elev} ft + 1000 ft, arrondie à la dizaine supérieure (OM-A 8.1.1.3.1).` : "Altitude du terrain non lue."),
     li("manuel", `Décollage ${d.dep}${rwy ? " RWY " + rwy : ""}`, to ? `Vent Guru ${to.wind || "n/d"} kt${w && !w.vrb ? ` : face ${w.head} kt, travers ${w.cross} kt de ${w.side}` : ""} ; volets ${to.flaps ?? "?"}, Vr ${to.vr ?? "?"} kt, TODR ${to.todr ?? "?"} m / TORA ${to.tora ?? "?"} m.` : "Carte Guru2 du vol non chargée."),
@@ -750,7 +776,7 @@ function briefingHtml() {
     `${imp.length ? `<div class="msg"><b>OFP, messages importants</b><br>${imp.map(esc).join("<br>")}</div>` : ""}
      ${msgs.map(m => `<details class="msg"><summary><b>${esc(m.title)}</b> <small>${esc(m.sender)} · ${esc(m.sent)}</small></summary><div class="det">${esc(m.body)}</div></details>`).join("")}
      ${nMsg ? "" : `<p class="det">Aucun message de vol dans le dossier.</p>`}
-     <p class="det"><small>ETD ${z(S.nb.W.etd)} · ETA ${z(S.nb.W.eta)}. Fenêtres : départ ETD −1 h/+1 h, destination ETA −2 h/+1 h, dégagements ETA −1 h/+2 h, adéquats ETD → ETA. Touche une ligne pour le texte complet.</small></p>
+     <details class="info"><summary>ⓘ Fenêtres de tri</summary><p class="det"><small>ETD ${z(S.nb.W.etd)} · ETA ${z(S.nb.W.eta)}. Fenêtres : départ ETD −1 h/+1 h, destination ETA −2 h/+1 h, dégagements ETA −1 h/+2 h, adéquats ETD → ETA. Touche une ligne pour le texte complet.</small></p></details>
      ${main.map(notamGroup).join("")}
      ${(() => { const q = adqSetops(); if (!q) return "";
         if (q.src === "dossier") return `<div class="adq"><b>À vérifier</b> : feuille SETOPS non lisible et terrains SET-IMC non saisis : NOTAM affichés pour les adéquats du dossier (${esc(q.dossier.join(", "))}). Saisis les terrains de la carte SETOPS dans l'onglet Note sheet pour ne garder que ceux-là.</div>`;
@@ -952,7 +978,7 @@ async function setopsOcr() {
 const AIRPORTS_OA = {};
 // Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
 let DEM = null;
-import("./de-data.js?v=20261213c").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+import("./de-data.js?v=20261213f").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
 const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
 const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
 const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");
@@ -1234,16 +1260,17 @@ function weatherSection() {
         <div class="det"><small>FIR traversées (log de nav) : ${esc((S.x?.routeFirs || []).join(", ") || "n/d")}. Position calculée sur la route directe départ → destination.</small></div></div></li>`; })()}
     <li><span class="pill ${d.windComp && d.windComp.head && d.windComp.kt >= 50 ? "tem" : "ok"}">vent</span><div>Vent moyen sur la route : ${d.windComp ? `<b>${d.windComp.kt} kt ${d.windComp.head ? "de face" : "arrière"}</b> (OFP)` : "non indiqué dans l'OFP"}</div></li>
     <li><span class="pill manuel">en route</span><div>Givrage / turbulence en route : à lire sur la coupe verticale${S.x?.chartPages?.xsec >= 0 ? "" : " (pas de coupe verticale dans ce dossier)"}</div></li></ul>
-    ${S.x?.chartPages?.xsec >= 0 ? `<figure class="dfig"><img class="dchart" data-page="${S.x.chartPages.xsec}" alt="Coupe verticale le long de la route (dossier, page ${S.x.chartPages.xsec + 1})"><figcaption>Coupe verticale le long de la route · dossier p. ${S.x.chartPages.xsec + 1}</figcaption></figure>` : ""}
+    ${S.x?.chartPages?.xsec >= 0 ? `<details class="small"><summary>Coupe verticale du dossier</summary><figure class="dfig"><img class="dchart" data-page="${S.x.chartPages.xsec}" alt="Coupe verticale le long de la route (dossier, page ${S.x.chartPages.xsec + 1})"><figcaption>Coupe verticale le long de la route · dossier p. ${S.x.chartPages.xsec + 1}</figcaption></figure></details>` : ""}
     ${(S.x?.chartPages?.sigwx || []).length ? `<details class="small"><summary>Cartes TEMSI / SIGWX du dossier (${S.x.chartPages.sigwx.length})</summary>${S.x.chartPages.sigwx.map(k => `<figure class="dfig"><img class="dchart" data-page="${k}" alt="Carte du temps significatif, page ${k + 1}"><figcaption>Dossier p. ${k + 1}</figcaption></figure>`).join("")}</details>` : ""}
     <h3 style="font-size:15px">2. Accessibilité des terrains (conclusion)</h3>
-    <p class="det" style="margin:0 0 6px"><small>${fromDoc ? `Certains METAR / TAF viennent du dossier (recherche ${esc(S.x?.wxSearched || "?")} UTC) : appuie sur le nuage pour la météo à jour. ` : ""}TAF lu selon la table OM-A 8.1.6.1 (TEMPO d'orage ou d'averses non retenu, PROB TEMPO ignoré, BECMG en dégradation dès le début). Les minima ne sont pas dans le dossier : saisis-les une fois par terrain, ils sont gardés sur cet appareil. Vent non évalué ici (voir Guru2).</small></p>
+    ${fromDoc ? `<p class="det warn" style="margin:0 0 6px">⚠ Météo du dossier (recherche ${esc(S.x?.wxSearched || "?")} UTC) : touche le nuage pour la mettre à jour.</p>` : ""}
+    <details class="info"><summary>ⓘ Règles appliquées</summary><p class="det" style="margin:0 0 6px"><small>TAF lu selon la table OM-A 8.1.6.1 (TEMPO d'orage ou d'averses non retenu, PROB TEMPO ignoré, BECMG en dégradation dès le début). Les minima ne sont pas dans le dossier : saisis-les une fois par terrain, ils sont gardés sur cet appareil. Vent non évalué ici (voir Guru2).</small></p></details>
     <p class="note" style="margin:0 0 8px"><button id="wxgo" type="button">${have ? "Voir le tableau METAR / TAF" : "Récupérer METAR / TAF"}</button></p>
     ${dc ? `<div class="adq"><b>${dc.nAlt < 2 ? "Alerte" : "Attention"}</b> : ${esc(dc.why)} : 2 dégagements destination requis (OM-A 8.1.3.10.3) ; ${dc.nAlt} au dossier.${dc.nAlt < 2 ? (dc.cand.length ? ` Terrains proches avec météo : ${dc.cand.map(c => `${esc(c.ic)} (${c.nm} NM${c.w.m ? ", " + esc(c.w.m.text.split(/\s+/).slice(3, 7).join(" ")) : ""})`).join(" · ")}. Minima à vérifier avant de retenir l'un d'eux.` : " Aucun terrain proche avec météo reçue : appuie sur le nuage.") : ""}</div>` : ""}
     <ul class="checks">${rows.map(row).join("")}</ul>
     <h3 style="font-size:15px">3. Terrains SET-IMC (landing sites)</h3>
     ${(() => { const k = S.x?.chartPages?.setops >= 0 ? S.x.chartPages.setops : S.setopsCand; return k >= 0 ? `<details class="small"><summary>Carte SETOPS du dossier (p. ${k + 1})</summary><figure class="dfig"><img class="dchart" data-page="${k}" alt="Carte SETOPS"></figure></details>` : ""; })()}
-    <p class="det" style="margin:0 0 6px"><small>OM-A 8.1.13.3, table 18 : piste ≥ ${SETIMC_MIN.rwy} m ; avec TAF/METAR visibilité ≥ ${SETIMC_MIN.vis} m et plafond ≥ ${SETIMC_MIN.ceil} ft AAL ; sinon ForeFlight « Daily » ${SETIMC_MIN.visDaily} m / ${SETIMC_MIN.ceilDaily} ft. Seuls les terrains douteux ou sans information sont détaillés.</small></p>
+    <details class="info"><summary>ⓘ Règles SET-IMC</summary><p class="det" style="margin:0 0 6px"><small>OM-A 8.1.13.3, table 18 : piste ≥ ${SETIMC_MIN.rwy} m ; avec TAF/METAR visibilité ≥ ${SETIMC_MIN.vis} m et plafond ≥ ${SETIMC_MIN.ceil} ft AAL ; sinon ForeFlight « Daily » ${SETIMC_MIN.visDaily} m / ${SETIMC_MIN.ceilDaily} ft. Seuls les terrains douteux ou sans information sont détaillés.</small></p></details>
     ${si.list.length ? `${siOk.length ? `<p class="det"><span class="pill ok">accessible</span> ${siOk.map(r => esc(r.icao)).join(", ")}</p>` : ""}${siRows ? `<ul class="checks">${siRows}</ul>` : ""}` : `<p class="det">Aucun terrain SET-IMC connu : ${S.d.setImc ? "l'analyse du dossier n'en liste pas" : "saisis-les dans l'onglet Note sheet (analyse SET-IMC non lisible en texte)"}.</p>`}
     ${adq.length ? `<details class="small"><summary>Météo des ${adq.length} terrains ${adqLab()}</summary><ul class="checks">${adq.map(adRow).join("")}</ul></details>` : ""}
     <details class="small"><summary>RFFS : ce que dit l'OM-A 8.1.2.2 pour le PC-12</summary><div class="det" style="line-height:1.6">
@@ -1565,54 +1592,81 @@ function guruRender() {
   for (const ic of [d.dep, d.dest, d.alt1, d.alt2]) if (ic) { const p = store.get(guruPickKey(ic)); if (p) picks[ic] = p; }
   const P = guruPlan(d, wxFor, AIRPORTS, +S.nb.W.etd, +S.nb.W.eta, ms, picks);
   P.dest.mass = ms.ldw;
+  const open = S.guruOpen || (S.guruOpen = new Set());
   const hm = t => new Date(t).toISOString().slice(11, 16) + "Z";
   const num = v => Number.isFinite(v) ? String(v) : "—";
-  const srcTxt = r => r.w.src === "dossier" ? `<span class="warn">météo du dossier</span>` : "météo à jour";
-  const rwyBtns = r => r.pr.cands?.length ? `<span class="rwypick" data-gicao="${esc(r.icao)}">${r.pr.cands.map(c => `<button type="button" data-rwy="${esc(c.rwy)}" class="${c.rwy === r.rwy ? "on" : ""}">${esc(c.rwy)}</button>`).join("")}</span>` : "";
-  const rwyLine = (r, landing) => {
-    if (r.pr.none) return `<span class="warn">Piste : ${esc(r.pr.why)}, à choisir dans Guru2</span>`;
-    const s = r.sel, st = r.pr.picked ? "choix pilote" : r.pr.ambiguous ? `<b class="warn">à confirmer : ${esc(r.pr.why)}</b>` : `face au vent : ${esc(r.pr.why)}`;
-    const lim = s.lim?.length ? ` · <b class="bad">${esc(s.lim.join(", "))}</b>` : "";
-    return `Piste <b>${esc(r.rwy)}</b> (${st})${lim}${landing ? ` · face ${s.head} kt, travers ${s.cross} kt${s.crossG > s.cross ? ` (rafales ${s.crossG} kt)` : ""} au pire cas` : ""} ${rwyBtns(r)}`;
+  const W = w => w ? fmtWind({ ...w, gust: null }) : "—";
+  const ok = `<span class="gok" title="envoyé par le lien">✓</span>`;
+  const rows = [{ r: P.dep, k: "dep", lab: "départ" }, { r: P.dest, k: "dest", lab: "destination" }, ...P.alts.map((r, i) => ({ r, k: "alt" + i, lab: "dégagement " + (i + 1) }))];
+  const needPick = r => r.pr.ambiguous && !r.pr.picked && !r.pr.none;
+  const btns = r => `<span class="rwypick" data-gicao="${esc(r.icao)}">${r.pr.cands.map(c => `<button type="button" data-rwy="${esc(c.rwy)}" class="${c.rwy === r.rwy && r.pr.picked ? "on" : ""}">${esc(c.rwy)}</button>`).join("")}</span>`;
+  const rwyCell = r => r.pr.none ? `<span class="warn">?</span>` : needPick(r) ? `<span class="warn">⚠</span> ${btns(r)}` : `<b>${esc(r.rwy)}</b>${r.sel?.lim?.length ? ` <span class="bad">⚠</span>` : ""}`;
+  const stateCell = r => r.wet === null ? `<span class="warn">?</span>` : r.contam ? `<span class="bad">à évaluer</span>` : r.wet ? "WET" : "DRY";
+  const cells = ({ r, k }) => k === "dep" ? [rwyCell(r), "—", ok, ok, ok, ok, "—"]
+    : k === "dest" ? [rwyCell(r), r.flaps ?? "—", ok, ok, ok, ok, stateCell(r)]
+    : [rwyCell(r), r.flaps ?? "—", W(r.wind), num(r.mv.oat), num(r.mv.qnh), num(r.mass), stateCell(r)];
+  const detail = ({ r, k }) => {
+    const s = r.sel, lines = [];
+    lines.push(`<b>${esc(r.role)}</b> · ${k === "dep" ? "ETD" : "ETA"} ${hm(r.t0)}`);
+    r.timing.forEach(t => lines.push(`<span class="bad">${esc(t)}</span>`));
+    if (s) lines.push(`Piste ${esc(r.rwy)} : ${r.pr.picked ? "ton choix" : r.pr.ambiguous ? `à confirmer (${esc(r.pr.why)})` : esc(r.pr.why)}${k === "dep" ? "" : ` · face ${s.head} kt, travers ${s.cross} kt${s.crossG > s.cross ? ` (rafales ${s.crossG} kt)` : ""}`}${s.lim?.length ? ` · <span class="bad">${esc(s.lim.join(", "))}</span>` : ""} ${btns(r)}`);
+    lines.push(`Vent : ${esc(r.wsrc)}${r.winds.length ? ` — ${r.winds.map(w => `${fmtWind(w)} (${esc(w.by)})`).join(" · ")}` : ""}`);
+    if (k !== "dep") { lines.push(`Volets ${r.flaps} : ${esc(r.flapsWhy)}`); lines.push(`État : ${r.wet === null ? "pas de TAF lisible" : r.tw?.wx?.length ? esc(r.tw.wx.join(", ")) : "pas de précipitation prévue"}`); }
+    lines.push(`OAT et QNH : METAR ${r.w.m ? esc(r.w.m.time) + "Z" : "absent"} (${r.w.src === "dossier" ? "météo du dossier" : "météo à jour"})`);
+    return lines.map(l => `<p class="det">${l}</p>`).join("");
   };
-  const windsTxt = r => r.winds.length ? r.winds.map(w => `${fmtWind(w)} (${esc(w.by)})`).join(" · ") : "aucun";
-  const rcTxt = r => r.wet === null ? `<span class="warn">non déterminé (pas de TAF lisible)</span>` : r.contam ? `<b class="bad">contaminée possible (${esc(r.tw.wx.join(", "))}) : à évaluer</b>` : r.wet ? `<b>WET</b> (${esc(r.tw.wx.join(", "))})` : "DRY (pas de précipitation prévue)";
-  const destNeedsPick = P.dest.pr.ambiguous && !P.dest.pr.picked && P.dest.winds.some(w => w.dir !== "VRB");
-  const wxOld = [P.dep, P.dest, ...P.alts].some(r => r.w.src === "dossier");
-  const card = (r, i) => `<div class="gcard"><h4>${esc(r.role)} · ${esc(r.icao)} · ETA ${hm(r.t0)}</h4>
-    <table><tr><th>Wind</th><th>OAT</th><th>QNH</th><th>LM</th><th>Landing Flaps</th><th>Runway</th></tr>
-    <tr><td class="v">${r.wind ? fmtWind({ ...r.wind, gust: null }) : "—"}</td><td class="v">${num(r.mv.oat)}</td><td class="v">${num(r.mv.qnh)}</td><td class="v">${num(r.mass)}</td><td class="v">${r.flaps ?? "—"}</td><td class="v">${r.wet === null ? "?" : r.contam ? "à évaluer" : r.wet ? "WET" : "DRY"}</td></tr></table>
-    ${r.timing.length ? r.timing.map(t => `<p class="det bad">${esc(t)}</p>`).join("") : ""}
-    <p class="det">${rwyLine(r, true)}</p>
-    <p class="det">Vent : ${esc(r.wsrc)} ; vents du créneau : ${windsTxt(r)}. OAT et QNH : dernier METAR (${srcTxt(r)}). Volets : ${esc(r.flapsWhy)}. État de piste : ${rcTxt(r)}.</p></div>`;
+  const tn = rows.flatMap(x => x.r.timing), wxOld = rows.some(x => x.r.w.src === "dossier");
+  const destNeedsPick = needPick(P.dest) && P.dest.winds.some(w => w.dir !== "VRB");
   box.innerHTML = `<h2>Add to Guru ?</h2>
-    <p class="gsum"><b>${esc(d.ppsId || d.callsign)}</b> · ${esc(d.reg || d.regOfp)} · ${esc(d.dep)} → ${esc(d.dest)} · STD ${hm(P.std)} · STA ${hm(P.sta)}${P.alts.length ? ` · dégagements ${P.alts.map(a => esc(a.icao)).join(", ")}` : ""}</p>
-    ${wxOld ? `<p class="det warn">Certaines valeurs viennent de la météo du dossier : touche le nuage pour la mettre à jour avant d'envoyer.</p>` : ""}
-    ${(() => { const tn = [P.dep, P.dest, ...P.alts].flatMap(r => r.timing); return tn.length ? `<div class="gcard"><h4 class="bad">Météo hors période du vol</h4>${tn.map(t => `<p class="det">${esc(t)}</p>`).join("")}<p class="det">Les valeurs ci-dessous ne correspondent pas forcément aux heures du vol : mets la météo à jour (nuage) ou vérifie dans Guru2.</p></div>` : ""; })()}
-    <h3>Masses</h3>
-    <div class="gmass"><label>T/O Mass (lb)<input type="number" inputmode="numeric" id="gtow" value="${num(ms.tow)}"></label>
-      <label>Landing Mass destination (lb)<input type="text" id="gldw" value="${num(ms.ldw)}" readonly></label>
-      ${ms.edited ? `<button type="button" class="btn" id="gmreset">Revenir à l'OFP</button>` : ""}</div>
-    <p class="det">${ms.edited ? `T/O Mass saisie (OFP : ${num(d.tow)} lb).` : `T/O Mass prévue de l'OFP : remplace-la par la masse réelle (carburant, passagers de dernière minute) si elle diffère.`} Landing Mass = T/O Mass − ${num(ms.trip)} lb (écart TOW − LW de l'OFP). Dégagements : ${num(P.alts[0]?.mass ?? null)} lb (Landing Mass arrondie à la centaine inférieure).</p>
-    <h3>Envoyé par le lien</h3>
-    <table><tr><th></th><th>Wind</th><th>OAT</th><th>QNH</th><th>Mass</th></tr>
-      <tr><td>Takeoff ${esc(d.dep)}</td><td class="v">${P.dep.mv.wind ? fmtWind({ ...P.dep.mv.wind, gust: null }) : "—"}</td><td class="v">${num(P.dep.mv.oat)}</td><td class="v">${num(P.dep.mv.qnh)}</td><td class="v">${num(ms.tow)}</td></tr>
-      <tr><td>LDG Dispatch ${esc(d.dest)}</td><td class="v">${P.dest.wind ? fmtWind({ ...P.dest.wind, gust: null }) : "—"}</td><td class="v">${num(P.dest.mv.oat)}</td><td class="v">${num(P.dest.mv.qnh)}</td><td class="v">${num(ms.ldw)}</td></tr></table>
-    ${P.dep.timing.map(t => `<p class="det bad">${esc(t)}</p>`).join("")}
-    <p class="det">Takeoff : dernier METAR ${esc(d.dep)} (${srcTxt(P.dep)}). ${rwyLine(P.dep, false)}. Reland : Guru2 reprend la masse au décollage.</p>
-    <div class="ggo">${destNeedsPick ? `<span class="btn primary off" aria-disabled="true">Choisis d'abord la piste de ${esc(d.dest)} ci-dessous</span>` : `<a class="btn primary" href="${esc(P.url)}" id="ggo">Oui, créer le vol dans Guru2</a>`}
-      <button type="button" class="btn" id="gcopy">Copier le lien</button><button type="button" class="btn" id="gclose">Fermer</button></div>
-    <h3>À saisir ensuite dans Guru2</h3>
-    <p class="det">Le lien de Guru2 ne prend ni la piste, ni les volets, ni l'état de piste, ni la météo et la masse des dégagements.</p>
-    ${card(P.dest)}${P.alts.map(card).join("")}
-    <p class="det">Règles : vent et état de piste au pire cas ETA −1 h/+1 h, tous groupes du TAF (OM-A 8.1.2.4.6, note [1]) ; volets 40 si LDA &lt; 1200 m et travers ≤ 15 kt rafales comprises, sinon 15 ; vent arrière max 10 kt, travers max 25 kt en volets 15 (OM-B 1.11). Vérifie puis Approve dans Guru2.</p>`;
+    <p class="gsum"><b>${esc(d.ppsId || d.callsign)}</b> · ${esc(d.dep)} → ${esc(d.dest)} · ${hm(P.std)} → ${hm(P.sta)}</p>
+    ${tn.length ? `<details class="gwarn"${open.has("warn") ? " open" : ""} data-k="warn"><summary class="bad">⚠ Météo hors période (${tn.length})</summary>${tn.map(t => `<p class="det">${esc(t)}</p>`).join("")}<p class="det">Touche le nuage pour mettre la météo à jour.</p></details>`
+      : wxOld ? `<p class="det warn">⚠ Météo du dossier : touche le nuage pour la mettre à jour.</p>` : ""}
+    <div class="gmass"><label>T/O Mass <input type="number" inputmode="numeric" id="gtow" value="${num(ms.tow)}"></label>
+      <span>→ LM <b>${num(ms.ldw)}</b> · ALTN <b>${num(P.alts[0]?.mass ?? null)}</b></span>
+      ${ms.edited ? `<button type="button" class="btn small" id="gmreset" title="Revenir à la masse de l'OFP (${num(d.tow)})">OFP</button>` : ""}</div>
+    <div class="ggo">${destNeedsPick ? `<span class="btn primary off" aria-disabled="true">Choisis la piste de ${esc(d.dest)}</span>` : `<a class="btn primary" href="${esc(P.url)}" id="ggo">Oui, créer le vol dans Guru2</a>`}
+      <button type="button" class="btn" id="gclose">Fermer</button></div>
+    <h3>À saisir dans Guru2 <small class="det">(touche une ligne pour le détail)</small></h3>
+    <table class="gtab"><tr><th></th><th>Piste</th><th>Volets</th><th>Vent</th><th>OAT</th><th>QNH</th><th>LM</th><th>État</th></tr>
+    ${rows.map(x => `<tr class="grow" data-k="${x.k}"><td><b>${esc(x.r.icao)}</b>${x.r.timing.length ? ` <span class="bad">⚠</span>` : ""}<br><small>${x.lab}</small></td>${cells(x).map(c => `<td class="v">${c}</td>`).join("")}</tr>
+      ${open.has(x.k) ? `<tr class="gdet"><td colspan="8">${detail(x)}</td></tr>` : ""}`).join("")}</table>
+    <p class="det">${ok} = envoyé par le lien.</p>
+    <details data-k="sent"${open.has("sent") ? " open" : ""}><summary>Ce qui est envoyé à Guru2</summary>
+      <p class="det">Vol ${esc(d.ppsId || d.callsign)}, ${esc(d.reg || d.regOfp)}, ${esc(d.dep)} → ${esc(d.dest)}, ${hm(P.std)} → ${hm(P.sta)}, dégagements ${P.alts.map(a => esc(a.icao)).join(", ") || "aucun"}.</p>
+      <p class="det">Takeoff ${esc(d.dep)} : ${W(P.dep.mv.wind)} · OAT ${num(P.dep.mv.oat)} · QNH ${num(P.dep.mv.qnh)} · ${num(ms.tow)} lb (dernier METAR).</p>
+      <p class="det">LDG Dispatch ${esc(d.dest)} : ${W(P.dest.wind)} (TAF au pire cas) · OAT ${num(P.dest.mv.oat)} · QNH ${num(P.dest.mv.qnh)} (METAR) · ${num(ms.ldw)} lb.</p>
+      <p class="det">Reland : Guru2 reprend la masse au décollage. <button type="button" class="btn small" id="gcopy">Copier le lien</button></p></details>
+    <details data-k="rules"${open.has("rules") ? " open" : ""}><summary>Règles appliquées</summary>
+      <p class="det">Vent et état de piste : pire cas ETA −1 h/+1 h, tous groupes du TAF (OM-A 8.1.2.4.6, note [1]). Piste : le plus de vent de face au pire cas, à confirmer si vent variable ou ≤ 2 kt de face ; vent arrière max 10 kt, travers max 25 kt en volets 15 (OM-B 1.11). Volets 40 si LDA &lt; 1200 m et travers ≤ 15 kt rafales comprises, sinon 15. LM = T/O Mass − ${num(ms.trip)} lb (écart TOW − LW de l'OFP) ; dégagements : LM arrondie à la centaine inférieure. OAT et QNH : dernier METAR. Départ : piste face au vent du dernier METAR.</p></details>`;
   const save = () => { const tow = parseFloat($("gtow").value); store.set(guruKey(), JSON.stringify({ tow: Number.isFinite(tow) ? tow : undefined })); guruRender(); };
   $("gtow").addEventListener("change", save);
   $("gmreset")?.addEventListener("click", () => { store.set(guruKey(), "{}"); guruRender(); });
   $("gclose").addEventListener("click", () => { box.hidden = true; });
   $("gcopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(P.url); toast("Lien Guru2 copié"); } catch { toast("Copie refusée"); } });
-  box.querySelectorAll(".rwypick[data-gicao] button").forEach(b => b.addEventListener("click", () => { store.set(guruPickKey(b.parentElement.dataset.gicao), b.dataset.rwy); guruRender(); }));
+  box.querySelectorAll("details[data-k]").forEach(el => el.addEventListener("toggle", () => { el.open ? open.add(el.dataset.k) : open.delete(el.dataset.k); }));
+  box.querySelectorAll("tr.grow").forEach(tr => tr.addEventListener("click", e => { if (e.target.closest("button")) return; const k = tr.dataset.k; open.has(k) ? open.delete(k) : open.add(k); guruRender(); }));
+  box.querySelectorAll(".rwypick[data-gicao] button").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); store.set(guruPickKey(b.parentElement.dataset.gicao), b.dataset.rwy); guruRender(); }));
 }
+// « 1 ligne, détail au toucher » : toute ligne de liste qui a du détail se replie ; l'état ouvert est gardé
+const OPEN_LI = new Set();
+const liKey = li => (li.closest("[data-rb]")?.dataset.rb || li.closest("section,#gurup,#wxp")?.id || "") + "|" + (li.querySelector(":scope > div")?.firstChild?.textContent || li.textContent).trim().slice(0, 80);
+function decorate(root) {
+  root.querySelectorAll("ul.checks > li").forEach(li => {
+    const inner = li.querySelector(":scope > div"); if (!inner) return;
+    if (inner.querySelector("#smap")) { li.classList.remove("exp"); return; }   // carte satellite : toujours visible
+    const hasMore = [...inner.children].some(c => c.matches(".det,div,details,ul,table,figure,p,code,.rwypick,.mined"));
+    li.classList.toggle("exp", hasMore);
+    if (hasMore && OPEN_LI.has(liKey(li))) li.classList.add("open");
+  });
+}
+document.addEventListener("click", e => {
+  const li = e.target.closest?.("ul.checks > li.exp"); if (!li) return;
+  if (e.target.closest("a,button,input,select,textarea,label,summary,.rwypick,.mined,canvas,img,code")) return;
+  const inner = li.querySelector(":scope > div"), blk = e.target.closest(".det,div,details,ul,table,figure,p");
+  if (li.classList.contains("open") && blk && blk !== inner && inner?.contains(blk)) return;   // toucher le détail ne le referme pas
+  const k = liKey(li); li.classList.toggle("open"); li.classList.contains("open") ? OPEN_LI.add(k) : OPEN_LI.delete(k);
+});
+new MutationObserver(() => decorate($("view"))).observe(document.querySelector("#view") || document.body, { childList: true, subtree: true });
 function wxShow() { const b = $("wxp"); b.hidden = false; wxRender(); b.scrollIntoView({ block: "start" }); }
 document.addEventListener("click", e => {
   const b = e.target.closest?.(".rwypick[data-icao] button"); if (b) { store.set(rwyPickKey(b.parentElement.dataset.icao), b.dataset.rwy); S.rbOpen = { ...(S.rbOpen || {}), wx: true }; renderTabs(); renderView(); return; }
