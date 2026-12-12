@@ -176,23 +176,23 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261212j"></script>
+<script src="config.js?v=20261212k"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261212j";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212j";
-import { AIRPORTS } from "./airports.js?v=20261212j";
-import { ABM } from "./abm.js?v=20261212j";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212j";
-import { FICHES } from "./fiches.js?v=20261212j";
+import { pdfPagesText } from "./text.js?v=20261212k";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212k";
+import { AIRPORTS } from "./airports.js?v=20261212k";
+import { ABM } from "./abm.js?v=20261212k";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212k";
+import { FICHES } from "./fiches.js?v=20261212k";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261212j").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261212j";
-import { TEMPLATE_B64 } from "./template.js?v=20261212j";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212j";
-import * as pdfjsLib from "./pdfjs.js?v=20261212j";
+import("./iac.js?v=20261212k").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261212k";
+import { TEMPLATE_B64 } from "./template.js?v=20261212k";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212k";
+import * as pdfjsLib from "./pdfjs.js?v=20261212k";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212j";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212k";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -291,7 +291,7 @@ function aipCoverage() {
     <table class="f18" style="margin-top:10px"><tr><th>Pays</th><th>Source</th><th>Contenu</th></tr>${AIP_COUNTRIES.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></details>`;
 }
 // Vue satellite du départ et zones d'atterrissage forcé (panne moteur sous la TOSA) : OSM via le relais, image Mapbox
-let SM = null; import("./safemap.js?v=20261212j").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
+let SM = null; import("./safemap.js?v=20261212k").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
 const MAPBOX = typeof window.TFORDEC_MAPBOX === "string" && /^pk\./.test(window.TFORDEC_MAPBOX.trim()) ? window.TFORDEC_MAPBOX.trim() : null;
 const smKey = (ic, rwy) => `tfordec-smap-${ic}-${rwy}`;
 function smRunway(d) {
@@ -312,19 +312,21 @@ function smWind(ic) {
 }
 // Données OpenStreetMap : d'abord directement depuis l'iPad (serveurs Overpass publics, accès autorisé depuis une page web),
 // puis par le relais si aucun ne répond. Les serveurs limitent le nombre de requêtes par adresse : l'iPad a la sienne.
-const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.osm.jp/api/interpreter"];
 const smQuery = b => `[out:json][timeout:40][bbox:${b.map(x => x.toFixed(4)).join(",")}];(way["aeroway"="runway"];way["landuse"~"^(farmland|meadow|grass)$"];relation["landuse"~"^(farmland|meadow)$"];way["natural"="water"];relation["natural"="water"];way["waterway"="riverbank"];way["natural"="coastline"];way["highway"~"^(motorway|trunk|primary)$"];);out geom qt;`;
 const ovErr = t => { const p = t.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), i = p.search(/runtime error|Error/); return (i >= 0 ? p.slice(i, i + 170) : p.slice(0, 100)).trim(); };
 async function smOverpass(b) {
-  const errs = [];
-  for (const m of OVERPASS) {
+  const errs = [], wait = ms => new Promise(r => setTimeout(r, ms));
+  // deux tours : un serveur « à pleine capacité » répond souvent quelques secondes plus tard
+  for (const [k, m] of [...OVERPASS.map(m => [0, m]), ...OVERPASS.map(m => [1, m])]) {
+    if (k === 1 && m === OVERPASS[0]) { const b0 = $("smap")?.querySelector(".smwait"); if (b0) b0.textContent = "Serveurs OpenStreetMap occupés, nouvel essai…"; await wait(5000); }
     try {
       const ac = new AbortController(), t = setTimeout(() => ac.abort(), 30000);
       const r = await fetch(m, { method: "POST", signal: ac.signal, body: "data=" + encodeURIComponent(smQuery(b)), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
       const txt = await r.text(); clearTimeout(t);
       if (r.ok && /^\s*\{/.test(txt)) { const j = JSON.parse(txt); if (Array.isArray(j.elements)) return j.elements; }
-      errs.push(`${new URL(m).host} : ${r.status} ${ovErr(txt)}`);
-    } catch (e) { errs.push(`${new URL(m).host} : ${e.name === "AbortError" ? "délai dépassé" : "injoignable"}`); }
+      if (k === 1) errs.push(`${new URL(m).host} : ${r.status} ${ovErr(txt)}`);
+    } catch (e) { if (k === 1) errs.push(`${new URL(m).host} : ${e.name === "AbortError" ? "délai dépassé" : "injoignable"}`); }
   }
   if (WXRELAY) {
     try { const r = await fetch(`${WXRELAY}?osm=${b.join(",")}`); const txt = await r.text();
@@ -341,7 +343,7 @@ async function paintSafeMap() {
   const hd = rwyHeading(AIRPORTS, d.dep, R.rwy), len = (ap.r.find(r => r[0] === R.rwy || r[1] === R.rwy) || [])[2] || 2000;
   const head = `<h3>IFSD sous la TOSA : vue du départ ${esc(d.dep)} RWY ${esc(R.rwy)}</h3>
     <div class="rp">${R.ends.map(e => `<button type="button" data-smrwy="${esc(e)}"${e === R.rwy ? ' class="on"' : ""}>RWY ${esc(e)}</button>`).join("")}<span class="det">piste : ${esc(R.src)}</span></div>`;
-  box.innerHTML = head + `<p class="det">Recherche des champs, de l'eau et des grandes routes sur 2 NM…</p>`;
+  box.innerHTML = head + `<p class="det smwait">Recherche des champs, de l'eau et des grandes routes sur 2 NM…</p>`;
   box.querySelectorAll("[data-smrwy]").forEach(b => b.addEventListener("click", () => { store.set(`tfordec-smrwy-${d.dep}`, b.dataset.smrwy); paintSafeMap(); }));
   if (!hd) { box.innerHTML = head + `<p class="det">Orientation de la piste inconnue.</p>`; return; }
   // analyse OSM (gardée 30 jours sur l'appareil)
@@ -589,7 +591,9 @@ function renderView() {
   } else if (cur === "safety" && d) {
     const s = safetyData();
     v.innerHTML = s.html + `<div id="smap" class="smap"></div>`;
-    paintSafeMap().catch(e => { const b = $("smap"); if (b) b.innerHTML = `<p class="det">Vue satellite indisponible : ${esc(e.message || e)}</p>`; });
+    const smRun = () => paintSafeMap().catch(e => { const b = $("smap"); if (!b) return;
+      b.innerHTML = `<p class="det">Vue satellite indisponible : ${esc(e.message || e)}</p><button type="button" id="smretry">Réessayer</button>`; $("smretry").addEventListener("click", smRun); });
+    smRun();
   } else {
     const SOON = {
       briefing: ["Briefing dans l'ordre du Briefing Guideline Jetfly.", "Aircraft, NOTAMs (essentiels : départ, destination, dégagements, terrains adéquats, RFFS, horaires ATC), Weather (accessibilité selon OM-A 8.1.3.10.4 et 8-48), ATC FPL, PAX, Fuel + W&B, Task distribution, Flight path 1 à 8, TEM (vent de travers > 15 kt, piste < 1000 m, givrage, nuit, catégorie C, terrain ABM), Memory items, Guru datacards + OFP à storage@jetfly.com."],
@@ -892,7 +896,7 @@ async function setopsOcr() {
 const AIRPORTS_OA = {};
 // Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
 let DEM = null;
-import("./de-data.js?v=20261212j").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+import("./de-data.js?v=20261212k").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
 const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
 const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
 const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");
