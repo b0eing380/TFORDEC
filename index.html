@@ -68,6 +68,21 @@ header{border-bottom:1px solid var(--line)}
 .rwypick button{font:inherit;font-size:13px;padding:2px 8px;margin-left:4px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}.rwypick button.on{border-color:var(--pen);font-weight:700}.minclr{font:inherit;font-size:13px;padding:1px 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
 .mined{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0;font-size:14px}.mined select,.mined input{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}.mined input{width:76px}
 #wxp{border:1.5px solid var(--pen);border-radius:14px;padding:16px;margin-bottom:16px}
+#gurup{border:1.5px solid var(--pen);border-radius:14px;padding:16px;margin-bottom:16px}
+#gurup h2{margin:0 0 4px;font-size:20px}#gurup h3{margin:16px 0 6px;font-size:16px}
+#gurup .gsum{margin:0 0 10px;font-size:14px}
+#gurup .gmass{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:6px 0}
+#gurup .gmass label{display:flex;flex-direction:column;font-size:13px;gap:4px}
+#gurup .gmass input{font:600 17px/1.2 Archivo,system-ui,sans-serif;width:120px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+#gurup table{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0}
+#gurup td,#gurup th{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;vertical-align:top}
+#gurup th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute,inherit)}
+#gurup td.v{font:700 17px/1.2 Archivo,system-ui,sans-serif;white-space:nowrap}
+#gurup .gcard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+#gurup .gcard h4{margin:0 0 6px;font-size:15px}
+#gurup .ggo{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+#gurup .det{font-size:13px;margin:4px 0 0}
+#gurup .btn.primary{background:var(--pen);border-color:var(--pen);color:#fff;text-decoration:none;display:inline-flex;align-items:center}#gurup .btn.off{opacity:.5;pointer-events:none}#gurup .warn{color:var(--warn)}#gurup .bad{color:var(--bad)}
 #wxp h2{margin:0 0 6px;font-size:20px}#wxp ol{margin:8px 0 12px;padding-left:22px}#wxp li{margin:4px 0}
 #wxp textarea{width:100%;min-height:120px;font:14px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink)}
 .wxst{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.wxst span{font-size:13px;padding:3px 8px;border-radius:99px;background:var(--card);white-space:nowrap}
@@ -93,6 +108,7 @@ table.wx code{font:13px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
 </style>
 <section class="band" style="padding-bottom:8px"><div class="wrap">
   <div id="wxp" hidden></div>
+  <div id="gurup" hidden></div>
   <div id="toast" role="status" hidden></div>
   <label class="drop" id="drop">
     <input type="file" id="file" accept="application/pdf,.pdf" multiple>
@@ -177,23 +193,24 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261213a"></script>
+<script src="config.js?v=20261213b"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261213a";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks, parseFuelRegime } from "./parse.js?v=20261213a";
-import { AIRPORTS } from "./airports.js?v=20261213a";
-import { ABM } from "./abm.js?v=20261213a";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261213a";
-import { FICHES } from "./fiches.js?v=20261213a";
+import { pdfPagesText } from "./text.js?v=20261213b";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks, parseFuelRegime } from "./parse.js?v=20261213b";
+import { AIRPORTS } from "./airports.js?v=20261213b";
+import { ABM } from "./abm.js?v=20261213b";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261213b";
+import { FICHES } from "./fiches.js?v=20261213b";
+import { guruPlan, fmtWind } from "./guru.js?v=20261213b";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261213a").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261213a";
-import { TEMPLATE_B64 } from "./template.js?v=20261213a";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261213a";
-import * as pdfjsLib from "./pdfjs.js?v=20261213a";
+import("./iac.js?v=20261213b").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261213b";
+import { TEMPLATE_B64 } from "./template.js?v=20261213b";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261213b";
+import * as pdfjsLib from "./pdfjs.js?v=20261213b";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261213a";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261213b";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -307,7 +324,7 @@ function aipCoverage() {
     <table class="f18" style="margin-top:10px"><tr><th>Pays</th><th>Source</th><th>Contenu</th></tr>${AIP_COUNTRIES.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></details>`;
 }
 // Vue satellite du départ et zones d'atterrissage forcé (panne moteur sous la TOSA) : OSM via le relais, image Mapbox
-let SM = null; import("./safemap.js?v=20261213a").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
+let SM = null; import("./safemap.js?v=20261213b").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
 const MAPBOX = typeof window.TFORDEC_MAPBOX === "string" && /^pk\./.test(window.TFORDEC_MAPBOX.trim()) ? window.TFORDEC_MAPBOX.trim() : null;
 const smKey = (ic, rwy, w) => `tfordec-smap3-${ic}-${rwy}-${w && w.dir !== null ? Math.round(w.dir / 10) + "/" + Math.round(w.kt / 5) : "x"}`;   // v3 : champs orientés, vent
 function smRunway(d) {
@@ -443,11 +460,11 @@ function appState(id) {
   const d = S.d;
   if (id === "foreflight") { const u = d ? foreflightUrl(d) : null; return { href: u, dot: u ? "ok" : "", tip: u ? "Ouvrir la route dans ForeFlight (LX-5BL)" : "Charge un dossier pour ouvrir la route dans ForeFlight" }; }
   if (id === "ctot") return { dot: d?.regOfp ? "ok" : "", tip: d?.regOfp ? `Copier ${d.regOfp} pour CTOT` : "Charge un dossier pour copier l'immatriculation" };
-  if (id === "guru") return { tip: LINKS.guru ? "Envoyer le vol à Guru2" : "Guru2 : envoi du vol à venir (flight card à déposer avec « Choisir les PDF »)" };
+  if (id === "guru") return { dot: d ? "ok" : "", tip: d ? "Préparer et créer le vol dans Guru2" : "Charge un dossier pour préparer Guru2" };
   return { tip: LINKS.taillog ? "Ouvrir Taillog" : "Taillog : lien à venir" };
 }
 function renderApps() {
-  $("apps").innerHTML = APPS.map(([id, name, txt]) => { const st = appState(id), off = (id === "foreflight" && !st.href) || (id === "ctot" && !S.d?.regOfp) || (id === "taillog" && !LINKS.taillog) || (id === "guru" && !LINKS.guru);
+  $("apps").innerHTML = APPS.map(([id, name, txt]) => { const st = appState(id), off = (id === "foreflight" && !st.href) || (id === "ctot" && !S.d?.regOfp) || (id === "taillog" && !LINKS.taillog) || (id === "guru" && !S.d);
     const inner = `<img src="${APP_ICONS[id] || `icon-${id}.png`}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'txt',innerHTML:'${txt}'}))">${st.dot ? `<i class="${st.dot}"></i>` : ""}`;
     return st.href ? `<a class="app" href="${esc(st.href)}" data-app="${id}" title="${esc(st.tip)}" aria-label="${esc(name + " : " + st.tip)}">${inner}</a>`
       : `<button type="button" class="app${off ? " off" : ""}" data-app="${id}" title="${esc(st.tip)}" aria-label="${esc(name + " : " + st.tip)}">${inner}</button>`; }).join("");
@@ -459,7 +476,7 @@ async function appTap(id) {
     try { await navigator.clipboard.writeText(d.regOfp); toast(`${d.regOfp} copié pour CTOT`); } catch { toast(`Copie refusée : ${d.regOfp}`); }
     if (LINKS.ctot) location.href = LINKS.ctot;
   } else if (id === "guru") {
-    if (LINKS.guru) location.href = LINKS.guru; else toast("Guru2 : envoi du vol à venir. En attendant, dépose la flight card avec « Choisir les PDF ».");
+    if (!d) { toast("Charge d'abord un dossier."); return; } guruShow();
   } else if (id === "taillog") {
     if (LINKS.taillog) location.href = LINKS.taillog; else toast("Taillog : lien d'ouverture à venir.");
   } else if (id === "foreflight") toast("Charge d'abord un dossier.");
@@ -587,6 +604,7 @@ function guruLine() {
   return `Flight card Guru2 NON reportée : elle ne correspond pas à ce vol (Guru ${esc(S.g.tail)} ${esc(S.g.flightId)} / dossier ${esc(S.d.reg || S.d.regOfp)} ${esc(S.d.ppsId)}).`;
 }
 function renderView() {
+  try { guruRender(); } catch (e) { console.error(e); }
   const v = $("view"), cur = current(), d = S.d;
   if (!d && (cur === "note-sheet" || cur === "points" || cur === "briefing" || cur === "safety")) { v.innerHTML = `<p class="empty">Dépose le dossier PPS pour commencer.</p>`; return; }
   if (cur === "note-sheet") {
@@ -934,7 +952,7 @@ async function setopsOcr() {
 const AIRPORTS_OA = {};
 // Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
 let DEM = null;
-import("./de-data.js?v=20261213a").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+import("./de-data.js?v=20261213b").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
 const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
 const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
 const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");
@@ -1532,9 +1550,68 @@ async function wxAuto() {
   wxRender();
 }
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.hidden = true; }, 6000); }
+// Guru2 : valeurs à saisir et lien « Add to Guru »
+const guruKey = () => `tfordec-guru-${S.d?.callsign || ""}-${S.d?.date || ""}`;
+const guruPickKey = ic => `${guruKey()}-rwy-${ic}`;
+function guruMasses() {
+  let m = {}; try { m = JSON.parse(store.get(guruKey()) || "{}"); } catch {}
+  return { tow: Number.isFinite(m.tow) ? m.tow : S.d.tow, ldw: Number.isFinite(m.ldw) ? m.ldw : S.d.ldw, edited: Number.isFinite(m.tow) || Number.isFinite(m.ldw) };
+}
+function guruShow() { const b = $("gurup"); b.hidden = false; guruRender(); b.scrollIntoView({ block: "start" }); }
+function guruRender() {
+  const box = $("gurup"), d = S.d; if (!d || box.hidden) return;
+  const ms = guruMasses(), picks = {};
+  for (const ic of [d.dep, d.dest, d.alt1, d.alt2]) if (ic) { const p = store.get(guruPickKey(ic)); if (p) picks[ic] = p; }
+  const P = guruPlan(d, wxFor, AIRPORTS, +S.nb.W.etd, +S.nb.W.eta, ms, picks);
+  P.dest.mass = ms.ldw;
+  const hm = t => new Date(t).toISOString().slice(11, 16) + "Z";
+  const num = v => Number.isFinite(v) ? String(v) : "—";
+  const srcTxt = r => r.w.src === "dossier" ? `<span class="warn">météo du dossier</span>` : "météo à jour";
+  const rwyBtns = r => r.pr.cands?.length ? `<span class="rwypick" data-gicao="${esc(r.icao)}">${r.pr.cands.map(c => `<button type="button" data-rwy="${esc(c.rwy)}" class="${c.rwy === r.rwy ? "on" : ""}">${esc(c.rwy)}</button>`).join("")}</span>` : "";
+  const rwyLine = (r, landing) => {
+    if (r.pr.none) return `<span class="warn">Piste : ${esc(r.pr.why)}, à choisir dans Guru2</span>`;
+    const s = r.sel, st = r.pr.picked ? "choix pilote" : r.pr.ambiguous ? `<b class="warn">à confirmer : ${esc(r.pr.why)}</b>` : `face au vent : ${esc(r.pr.why)}`;
+    const lim = s.lim?.length ? ` · <b class="bad">${esc(s.lim.join(", "))}</b>` : "";
+    return `Piste <b>${esc(r.rwy)}</b> (${st})${lim}${landing ? ` · face ${s.head} kt, travers ${s.cross} kt${s.crossG > s.cross ? ` (rafales ${s.crossG} kt)` : ""} au pire cas` : ""} ${rwyBtns(r)}`;
+  };
+  const windsTxt = r => r.winds.length ? r.winds.map(w => `${fmtWind(w)} (${esc(w.by)})`).join(" · ") : "aucun";
+  const rcTxt = r => r.wet === null ? `<span class="warn">non déterminé (pas de TAF lisible)</span>` : r.contam ? `<b class="bad">contaminée possible (${esc(r.tw.wx.join(", "))}) : à évaluer</b>` : r.wet ? `<b>WET</b> (${esc(r.tw.wx.join(", "))})` : "DRY (pas de précipitation prévue)";
+  const destNeedsPick = P.dest.pr.ambiguous && !P.dest.pr.picked && P.dest.winds.some(w => w.dir !== "VRB");
+  const wxOld = [P.dep, P.dest, ...P.alts].some(r => r.w.src === "dossier");
+  const card = (r, i) => `<div class="gcard"><h4>${esc(r.role)} · ${esc(r.icao)} · ETA ${hm(r.t0)}</h4>
+    <table><tr><th>Wind</th><th>OAT</th><th>QNH</th><th>LM</th><th>Landing Flaps</th><th>Runway</th></tr>
+    <tr><td class="v">${r.wind ? fmtWind({ ...r.wind, gust: null }) : "—"}</td><td class="v">${num(r.mv.oat)}</td><td class="v">${num(r.mv.qnh)}</td><td class="v">${num(r.mass)}</td><td class="v">${r.flaps ?? "—"}</td><td class="v">${r.wet === null ? "?" : r.contam ? "à évaluer" : r.wet ? "WET" : "DRY"}</td></tr></table>
+    <p class="det">${rwyLine(r, true)}</p>
+    <p class="det">Vent : ${esc(r.wsrc)} ; vents du créneau : ${windsTxt(r)}. OAT et QNH : dernier METAR (${srcTxt(r)}). Volets : ${esc(r.flapsWhy)}. État de piste : ${rcTxt(r)}.</p></div>`;
+  box.innerHTML = `<h2>Add to Guru ?</h2>
+    <p class="gsum"><b>${esc(d.ppsId || d.callsign)}</b> · ${esc(d.reg || d.regOfp)} · ${esc(d.dep)} → ${esc(d.dest)} · STD ${hm(P.std)} · STA ${hm(P.sta)}${P.alts.length ? ` · dégagements ${P.alts.map(a => esc(a.icao)).join(", ")}` : ""}</p>
+    ${wxOld ? `<p class="det warn">Certaines valeurs viennent de la météo du dossier : touche le nuage pour la mettre à jour avant d'envoyer.</p>` : ""}
+    <h3>Masses</h3>
+    <div class="gmass"><label>T/O Mass (lb)<input type="number" inputmode="numeric" id="gtow" value="${num(ms.tow)}"></label>
+      <label>Landing Mass destination (lb)<input type="number" inputmode="numeric" id="gldw" value="${num(ms.ldw)}"></label>
+      ${ms.edited ? `<button type="button" class="btn" id="gmreset">Revenir à l'OFP</button>` : ""}</div>
+    <p class="det">${ms.edited ? "Masses saisies." : `Masses prévues de l'OFP (TOW ${num(d.tow)}, LW ${num(d.ldw)}) : remplace-les par celles de Taillog si elles diffèrent.`} Dégagements : ${num(P.alts[0]?.mass ?? null)} lb (masse destination arrondie à la centaine inférieure).</p>
+    <h3>Envoyé par le lien</h3>
+    <table><tr><th></th><th>Wind</th><th>OAT</th><th>QNH</th><th>Mass</th></tr>
+      <tr><td>Takeoff ${esc(d.dep)}</td><td class="v">${P.dep.mv.wind ? fmtWind({ ...P.dep.mv.wind, gust: null }) : "—"}</td><td class="v">${num(P.dep.mv.oat)}</td><td class="v">${num(P.dep.mv.qnh)}</td><td class="v">${num(ms.tow)}</td></tr>
+      <tr><td>LDG Dispatch ${esc(d.dest)}</td><td class="v">${P.dest.wind ? fmtWind({ ...P.dest.wind, gust: null }) : "—"}</td><td class="v">${num(P.dest.mv.oat)}</td><td class="v">${num(P.dest.mv.qnh)}</td><td class="v">${num(ms.ldw)}</td></tr></table>
+    <p class="det">Takeoff : dernier METAR ${esc(d.dep)} (${srcTxt(P.dep)}). ${rwyLine(P.dep, false)}. Reland : Guru2 reprend la masse au décollage.</p>
+    <div class="ggo">${destNeedsPick ? `<span class="btn primary off" aria-disabled="true">Choisis d'abord la piste de ${esc(d.dest)} ci-dessous</span>` : `<a class="btn primary" href="${esc(P.url)}" id="ggo">Oui, créer le vol dans Guru2</a>`}
+      <button type="button" class="btn" id="gcopy">Copier le lien</button><button type="button" class="btn" id="gclose">Fermer</button></div>
+    <h3>À saisir ensuite dans Guru2</h3>
+    <p class="det">Le lien de Guru2 ne prend ni la piste, ni les volets, ni l'état de piste, ni la météo et la masse des dégagements.</p>
+    ${card(P.dest)}${P.alts.map(card).join("")}
+    <p class="det">Règles : vent et état de piste au pire cas ETA −1 h/+1 h, tous groupes du TAF (OM-A 8.1.2.4.6, note [1]) ; volets 40 si LDA &lt; 1200 m et travers ≤ 15 kt rafales comprises, sinon 15 ; vent arrière max 10 kt, travers max 25 kt en volets 15 (OM-B 1.11). Vérifie puis Approve dans Guru2.</p>`;
+  const save = () => { const tow = parseFloat($("gtow").value), ldw = parseFloat($("gldw").value); store.set(guruKey(), JSON.stringify({ tow: Number.isFinite(tow) ? tow : undefined, ldw: Number.isFinite(ldw) ? ldw : undefined })); guruRender(); };
+  $("gtow").addEventListener("change", save); $("gldw").addEventListener("change", save);
+  $("gmreset")?.addEventListener("click", () => { store.set(guruKey(), "{}"); guruRender(); });
+  $("gclose").addEventListener("click", () => { box.hidden = true; });
+  $("gcopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(P.url); toast("Lien Guru2 copié"); } catch { toast("Copie refusée"); } });
+  box.querySelectorAll(".rwypick[data-gicao] button").forEach(b => b.addEventListener("click", () => { store.set(guruPickKey(b.parentElement.dataset.gicao), b.dataset.rwy); guruRender(); }));
+}
 function wxShow() { const b = $("wxp"); b.hidden = false; wxRender(); b.scrollIntoView({ block: "start" }); }
 document.addEventListener("click", e => {
-  const b = e.target.closest?.(".rwypick button"); if (b) { store.set(rwyPickKey(b.parentElement.dataset.icao), b.dataset.rwy); S.rbOpen = { ...(S.rbOpen || {}), wx: true }; renderTabs(); renderView(); return; }
+  const b = e.target.closest?.(".rwypick[data-icao] button"); if (b) { store.set(rwyPickKey(b.parentElement.dataset.icao), b.dataset.rwy); S.rbOpen = { ...(S.rbOpen || {}), wx: true }; renderTabs(); renderView(); return; }
   const c = e.target.closest?.(".minclr"); if (c) { try { localStorage.removeItem("tfordec-min-" + c.dataset.icao); } catch {} S.rbOpen = { ...(S.rbOpen || {}), wx: true }; renderTabs(); renderView(); }
 });
 document.addEventListener("change", e => {
