@@ -176,23 +176,23 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261212k"></script>
+<script src="config.js?v=20261212l"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261212k";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212k";
-import { AIRPORTS } from "./airports.js?v=20261212k";
-import { ABM } from "./abm.js?v=20261212k";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212k";
-import { FICHES } from "./fiches.js?v=20261212k";
+import { pdfPagesText } from "./text.js?v=20261212l";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212l";
+import { AIRPORTS } from "./airports.js?v=20261212l";
+import { ABM } from "./abm.js?v=20261212l";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212l";
+import { FICHES } from "./fiches.js?v=20261212l";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261212k").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261212k";
-import { TEMPLATE_B64 } from "./template.js?v=20261212k";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212k";
-import * as pdfjsLib from "./pdfjs.js?v=20261212k";
+import("./iac.js?v=20261212l").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261212l";
+import { TEMPLATE_B64 } from "./template.js?v=20261212l";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212l";
+import * as pdfjsLib from "./pdfjs.js?v=20261212l";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212k";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212l";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -291,7 +291,7 @@ function aipCoverage() {
     <table class="f18" style="margin-top:10px"><tr><th>Pays</th><th>Source</th><th>Contenu</th></tr>${AIP_COUNTRIES.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></details>`;
 }
 // Vue satellite du départ et zones d'atterrissage forcé (panne moteur sous la TOSA) : OSM via le relais, image Mapbox
-let SM = null; import("./safemap.js?v=20261212k").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
+let SM = null; import("./safemap.js?v=20261212l").then(m => { SM = m; if (current() === "safety" && S.d) renderView(); }, () => { SM = null; });
 const MAPBOX = typeof window.TFORDEC_MAPBOX === "string" && /^pk\./.test(window.TFORDEC_MAPBOX.trim()) ? window.TFORDEC_MAPBOX.trim() : null;
 const smKey = (ic, rwy) => `tfordec-smap-${ic}-${rwy}`;
 function smRunway(d) {
@@ -315,6 +315,24 @@ function smWind(ic) {
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.osm.jp/api/interpreter"];
 const smQuery = b => `[out:json][timeout:40][bbox:${b.map(x => x.toFixed(4)).join(",")}];(way["aeroway"="runway"];way["landuse"~"^(farmland|meadow|grass)$"];relation["landuse"~"^(farmland|meadow)$"];way["natural"="water"];relation["natural"="water"];way["waterway"="riverbank"];way["natural"="coastline"];way["highway"~"^(motorway|trunk|primary)$"];);out geom qt;`;
 const ovErr = t => { const p = t.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), i = p.search(/runtime error|Error/); return (i >= 0 ? p.slice(i, i + 170) : p.slice(0, 100)).trim(); };
+// d'abord les cartes vectorielles Mapbox Streets (données OpenStreetMap, serveurs Mapbox), sinon les serveurs Overpass
+async function smData(b) {
+  if (MAPBOX && SM.decodeMvt) {
+    try {
+      const T = SM.tilesFor(b, 14); if (T.length > 60) throw new Error("zone trop grande");
+      const out = []; let i = 0;
+      await Promise.all(Array.from({ length: 6 }, async () => { while (i < T.length) { const t = T[i++];
+        const r = await fetch(`https://api.mapbox.com/v4/mapbox.mapbox-streets-v8/${t.z}/${t.x}/${t.y}.vector.pbf?access_token=${encodeURIComponent(MAPBOX)}`);
+        if (r.status === 404) continue; if (!r.ok) throw new Error(`Mapbox ${r.status}`);
+        out.push({ ...t, layers: SM.decodeMvt(new Uint8Array(await r.arrayBuffer())) }); } }));
+      S.smSrc = "Mapbox Streets (données OpenStreetMap)";
+      return SM.mvtElements(out);
+    } catch (e) { S.smMapboxErr = e.message || String(e); }
+  }
+  S.smSrc = "OpenStreetMap (Overpass)";
+  try { return await smOverpass(b); }
+  catch (e) { throw new Error(e.message + (S.smMapboxErr ? ` ; Mapbox : ${S.smMapboxErr}` : "")); }
+}
 async function smOverpass(b) {
   const errs = [], wait = ms => new Promise(r => setTimeout(r, ms));
   // deux tours : un serveur « à pleine capacité » répond souvent quelques secondes plus tard
@@ -351,18 +369,18 @@ async function paintSafeMap() {
   if (!A) {
     if (!WXRELAY) { box.innerHTML = head + `<p class="det">Relais non configuré : analyse impossible.</p>`; return; }
     const q = SM.queryBox({ lat: ap.lat, lon: ap.lon }, hd.hdg, len);
-    const els = await smOverpass(q);
+    const els = await smData(q);
     let rw = SM.osmRunway(els, R.rwy, hd.hdg), est = false;
     if (!rw) { const L = SM.local({ lat: ap.lat, lon: ap.lon }), h = hd.hdg * Math.PI / 180, u = { x: Math.sin(h), y: Math.cos(h) };
       rw = { thr: L.ll({ x: -u.x * len / 2, y: -u.y * len / 2 }), der: L.ll({ x: u.x * len / 2, y: u.y * len / 2 }), hdg: hd.hdg }; est = true; }
-    A = { at: Date.now(), rw, est, ...SM.landingZones(els, rw) };
+    A = { at: Date.now(), rw, est, src: S.smSrc, ...SM.landingZones(els, rw) };
     store.set(smKey(d.dep, R.rwy), JSON.stringify(A));
   }
   const W = 1000, H = 700, F = SM.frame([A.rw.thr, A.rw.der, A.end, ...A.sector], W, H), wind = smWind(d.dep);
   const COL = { champ: "#3ddc4a", eau: "#38b6ff", route: "#ffb020" };
   const list = A.zones.length ? `<ul class="zl">${A.zones.map((z, i) => `<li><b style="color:${COL[z.kind]}">${i + 1}. ${{ champ: "Champ", eau: "Eau", route: "Grande route" }[z.kind]}</b> à ${(z.dist / 1852).toFixed(1)} NM de l'extrémité de piste, ${z.off}° ${esc(z.side)} · ${z.kind === "route" ? `${esc(z.name || "")} sur ${z.len} m dans l'axe` : `${z.len} m dans l'axe × ${z.wid} m`}</li>`).join("")}</ul>`
     : `<p class="det">Aucun champ ≥ 300 m, plan d'eau ou grande route repéré dans le secteur ±30° sur 2 NM (données OpenStreetMap).</p>`;
-  const note = `<p class="note">Zones tirées d'OpenStreetMap (champs, prairies, eau, routes principales) dans un secteur de ±30° sur 2 NM après l'extrémité de piste, classées champ ≥ 300 m, puis eau, puis route. OSM ne montre ni lignes électriques, ni clôtures, ni fossés, ni arbres isolés : à valider à l'œil sur l'image.${A.est ? " Piste absente d'OSM : position estimée à partir du point de référence." : ""}</p>`;
+  const note = `<p class="note">Zones tirées de ${esc(A.src || "OpenStreetMap")} (champs, prairies, eau, routes principales) dans un secteur de ±30° sur 2 NM après l'extrémité de piste, classées champ ≥ 300 m, puis eau, puis route. OSM ne montre ni lignes électriques, ni clôtures, ni fossés, ni arbres isolés : à valider à l'œil sur l'image.${A.est ? " Piste absente d'OSM : position estimée à partir du point de référence." : ""}</p>`;
   if (!MAPBOX) { box.innerHTML = head + `<p class="det">Image satellite : ajoute un jeton Mapbox dans config.js (TFORDEC_MAPBOX).</p>` + list + note; box.querySelectorAll("[data-smrwy]").forEach(b => b.addEventListener("click", () => { store.set(`tfordec-smrwy-${d.dep}`, b.dataset.smrwy); paintSafeMap(); })); return; }
   const url = `https://api.mapbox.com/styles/v1/mapbox/satellite-v9/static/${F.lon},${F.lat},${F.z},0/${W}x${H}@2x?access_token=${encodeURIComponent(MAPBOX)}`;
   box.innerHTML = head + `<div class="wrapimg"><img alt="Vue satellite du départ ${esc(d.dep)} RWY ${esc(R.rwy)}" width="${W}" height="${H}" src="${esc(url)}"><canvas width="${W * 2}" height="${H * 2}"></canvas></div>` + list + note;
@@ -896,7 +914,7 @@ async function setopsOcr() {
 const AIRPORTS_OA = {};
 // Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
 let DEM = null;
-import("./de-data.js?v=20261212k").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+import("./de-data.js?v=20261212l").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
 const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
 const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
 const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");

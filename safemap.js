@@ -96,3 +96,74 @@ export function frame(points, W, H, pad = 40) {
   const lon = cx * 360 - 180, lat = deg(Math.atan(Math.sinh(Math.PI * (1 - 2 * cy))));
   return { lat: +lat.toFixed(6), lon: +lon.toFixed(6), z, px: p => ({ x: W / 2 + (mx(p.lon) - cx) * S, y: H / 2 + (my(p.lat) - cy) * S }) };
 }
+
+// ---------- Cartes vectorielles Mapbox Streets v8 (tuiles MVT) : même données qu'OpenStreetMap, serveurs Mapbox ----------
+// lecteur protobuf minimal
+function pbf(buf) {
+  let p = 0; const b = buf;
+  const varint = () => { let r = 0, s = 1, c; do { c = b[p++]; r += (c & 0x7f) * s; s *= 128; } while (c >= 0x80); return r; };
+  const skip = w => { if (w === 0) varint(); else if (w === 1) p += 8; else if (w === 2) { const l = varint(); p += l; } else if (w === 5) p += 4; else throw new Error("protobuf"); };
+  return { get pos() { return p; }, set pos(v) { p = v; }, varint, skip, end: () => p >= b.length,
+    bytes: () => { const l = varint(), s = b.subarray(p, p + l); p += l; return s; },
+    f32: () => { const v = new DataView(b.buffer, b.byteOffset + p, 4).getFloat32(0, true); p += 4; return v; },
+    f64: () => { const v = new DataView(b.buffer, b.byteOffset + p, 8).getFloat64(0, true); p += 8; return v; } };
+}
+const td = new TextDecoder(), zz = n => (n % 2 ? -(n + 1) / 2 : n / 2);
+const packed = r => { const s = r.bytes(), q = pbf(s), out = []; while (!q.end()) out.push(q.varint()); return out; };
+export function decodeMvt(buf) {
+  const r = pbf(buf), layers = {};
+  while (!r.end()) {
+    const k = r.varint(), f = k >> 3, w = k & 7;
+    if (f !== 3 || w !== 2) { r.skip(w); continue; }
+    const L = pbf(r.bytes()), lay = { name: "", extent: 4096, keys: [], vals: [], feats: [] };
+    while (!L.end()) {
+      const k2 = L.varint(), f2 = k2 >> 3, w2 = k2 & 7;
+      if (f2 === 1 && w2 === 2) lay.name = td.decode(L.bytes());
+      else if (f2 === 3 && w2 === 2) lay.keys.push(td.decode(L.bytes()));
+      else if (f2 === 5 && w2 === 0) lay.extent = L.varint();
+      else if (f2 === 4 && w2 === 2) { const V = pbf(L.bytes()); let v = null;
+        while (!V.end()) { const k3 = V.varint(), f3 = k3 >> 3, w3 = k3 & 7;
+          if (f3 === 1) v = td.decode(V.bytes()); else if (f3 === 2) v = V.f32(); else if (f3 === 3) v = V.f64(); else if (f3 === 4 || f3 === 5) v = V.varint(); else if (f3 === 6) v = zz(V.varint()); else if (f3 === 7) v = !!V.varint(); else V.skip(w3); }
+        lay.vals.push(v); }
+      else if (f2 === 2 && w2 === 2) { const F = pbf(L.bytes()), ft = { id: null, type: 0, tags: [], geom: [] };
+        while (!F.end()) { const k4 = F.varint(), f4 = k4 >> 3, w4 = k4 & 7;
+          if (f4 === 1 && w4 === 0) ft.id = F.varint(); else if (f4 === 2 && w4 === 2) ft.tags = packed(F); else if (f4 === 3 && w4 === 0) ft.type = F.varint(); else if (f4 === 4 && w4 === 2) ft.geom = packed(F); else F.skip(w4); }
+        lay.feats.push(ft); }
+      else L.skip(w2);
+    }
+    layers[lay.name] = { extent: lay.extent, features: lay.feats.map(ft => {
+      const props = {}; for (let i = 0; i + 1 < ft.tags.length; i += 2) props[lay.keys[ft.tags[i]]] = lay.vals[ft.tags[i + 1]];
+      const rings = []; let x = 0, y = 0, cur = null;
+      for (let i = 0; i < ft.geom.length;) { const c = ft.geom[i++], cmd = c & 7, n = c >> 3;
+        if (cmd === 7) { if (cur && cur.length) cur.push(cur[0]); continue; }
+        for (let j = 0; j < n; j++) { x += zz(ft.geom[i++]); y += zz(ft.geom[i++]); if (cmd === 1) rings.push(cur = []); cur.push([x, y]); } }
+      return { id: ft.id, type: ft.type, props, rings }; }) };
+  }
+  return layers;
+}
+// tuiles z/x/y couvrant la zone [s, w, n, e]
+const lon2x = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z), lat2y = (lat, z) => Math.floor((1 - Math.log(Math.tan(rad(lat)) + 1 / Math.cos(rad(lat))) / Math.PI) / 2 * 2 ** z);
+export function tilesFor(b, z = 14) { const out = []; for (let x = lon2x(b[1], z); x <= lon2x(b[3], z); x++) for (let y = lat2y(b[2], z); y <= lat2y(b[0], z); y++) out.push({ z, x, y }); return out; }
+const t2ll = (z, tx, ty, px, py, ext) => { const n = 2 ** z, X = (tx + px / ext) / n, Y = (ty + py / ext) / n;
+  return { lat: deg(Math.atan(Math.sinh(Math.PI * (1 - 2 * Y)))), lon: X * 360 - 180 }; };
+// éléments au format Overpass (champs, eau, grandes routes, pistes), morceaux d'un même objet réunis d'une tuile à l'autre
+export function mvtElements(tiles) {
+  const acc = new Map(); let anon = 0;
+  for (const t of tiles) for (const [lname, L] of Object.entries(t.layers)) for (const f of L.features) {
+    const P = f.props; let tags = null;
+    if (lname === "landuse") { const ty = String(P.type || ""), cl = String(P.class || "");
+      if (/^(farmland|meadow|grass|grassland)$/.test(ty) || (!ty && /^(agriculture|grass)$/.test(cl))) tags = { landuse: ty === "grassland" ? "meadow" : ty || (cl === "grass" ? "grass" : "farmland") }; }
+    else if (lname === "water" && f.type === 3) tags = { natural: "water" };
+    else if (lname === "road" && f.type === 2 && /^(motorway|trunk|primary)$/.test(P.class || "")) tags = { highway: P.class, ref: P.ref || undefined, name: P.name || undefined };
+    else if (lname === "aeroway" && P.type === "runway") tags = { aeroway: "runway", ref: P.ref || undefined };
+    if (!tags) continue;
+    const key = `${lname}:${f.id ?? "n" + anon++}`, pts = f.rings.flat().map(([x, y]) => t2ll(t.z, t.x, t.y, x, y, L.extent));
+    const e = acc.get(key); if (e) e.geometry.push(...pts); else acc.set(key, { type: "way", tags, geometry: pts, poly: f.type === 3 });
+  }
+  const out = [...acc.values()];
+  for (const e of out) if (e.tags.aeroway === "runway" && e.geometry.length > 2) {   // piste en surface : les deux points les plus éloignés = les extrémités
+    let best = [e.geometry[0], e.geometry[1]], dm = -1; const L = local(e.geometry[0]);
+    for (const a of e.geometry) for (const c of e.geometry) { const p = L.xy(a), q = L.xy(c), dd = (p.x - q.x) ** 2 + (p.y - q.y) ** 2; if (dd > dm) { dm = dd; best = [a, c]; } }
+    e.geometry = best; }
+  return out;
+}
