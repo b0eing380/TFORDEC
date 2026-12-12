@@ -161,23 +161,23 @@ table.f18{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}t
   </div>
 </div></main>
 
-<script src="config.js?v=20261212a"></script>
+<script src="config.js?v=20261212b"></script>
 <script type="module">
-import { pdfPagesText } from "./text.js?v=20261212a";
-import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212a";
-import { AIRPORTS } from "./airports.js?v=20261212a";
-import { ABM } from "./abm.js?v=20261212a";
-import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212a";
-import { FICHES } from "./fiches.js?v=20261212a";
+import { pdfPagesText } from "./text.js?v=20261212b";
+import { parsePPS, computePPS, parseGuru, runChecks, guruMatches, foreflightUrl, parseExtras, temChecks } from "./parse.js?v=20261212b";
+import { AIRPORTS } from "./airports.js?v=20261212b";
+import { ABM } from "./abm.js?v=20261212b";
+import { sigmetBrief, fplItems, guruAlt, setImcOf, setImcSite, SETIMC_MIN, accessVerdict, requiredMinima, APPROACH, distNm, wxStations, parseWxText, ageMinutes, parseNotams, notamBrief, accessBrief, sigmetsInFlight, rwyHeading, windComp } from "./parse.js?v=20261212b";
+import { FICHES } from "./fiches.js?v=20261212b";
 // iac.js chargé à part : s'il manque, TFORDEC fonctionne quand même (sans minima automatiques France)
 let IAC = null;
-import("./iac.js?v=20261212a").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
-import { fillNoteSheet } from "./fill.js?v=20261212a";
-import { TEMPLATE_B64 } from "./template.js?v=20261212a";
-import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212a";
-import * as pdfjsLib from "./pdfjs.js?v=20261212a";
+import("./iac.js?v=20261212b").then(m => { IAC = m; setTimeout(() => { try { if (S.d) { renderTabs(); renderView(); iacLoadAll(); } } catch {} }, 0); }, () => { IAC = null; });
+import { fillNoteSheet } from "./fill.js?v=20261212b";
+import { TEMPLATE_B64 } from "./template.js?v=20261212b";
+import { REFUELEU, REFUELEU_SOURCE } from "./refueleu.js?v=20261212b";
+import * as pdfjsLib from "./pdfjs.js?v=20261212b";
 {
-pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212a";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdfjs-worker.js?v=20261212b";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const S = { d: null, c: null, g: null, gName: null, ppsName: null, pdfBytes: null, checks: [] };
@@ -727,7 +727,7 @@ async function setopsOcr() {
 const AIRPORTS_OA = {};
 // Allemagne : jeux de données AIXM DFS (de-data.js, optionnel), valables un cycle AIRAC (28 jours)
 let DEM = null;
-import("./de-data.js?v=20261212a").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
+import("./de-data.js?v=20261212b").then(m => { DEM = m; setTimeout(() => { try { if (S.d) rebuild(); } catch (e) { console.error(e); } }); }, () => { DEM = null; });
 const deEff = () => DEM ? Date.parse(DEM.DE_META.eff + "T00:00:00Z") : null;
 const deValid = () => DEM && Date.now() < deEff() + 28 * 864e5;
 const deEnd = () => new Date(deEff() + 28 * 864e5).toISOString().slice(0, 10).split("-").reverse().join("/");

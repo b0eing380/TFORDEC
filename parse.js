@@ -372,6 +372,7 @@ export function guruMatches(d, g) {
   return !!g && (g.tail || "").replace("-", "") === d.regOfp && g.flightId === d.ppsId;
 }
 
+export const FF_TAIL = "LX-5BL";
 export function foreflightUrl(d) {
   if (!d.fpl) return null;
   const pts = [d.dep];
@@ -384,7 +385,7 @@ export function foreflightUrl(d) {
   const q = [...pts];
   if (spd) q.push(Number(spd) + "kts");
   if (d.crzFl) q.push(d.crzFl * 100 + "ft");
-  // pas d'immatriculation : ForeFlight garde le profil avion choisi dans l'app (un seul profil PC-12 pour toute la flotte)
+  q.push(FF_TAIL);   // profil avion ForeFlight commun à toute la flotte PC-12 (choix de Lilian)
   if (d.eobt) q.push(`${d.dof.y}${d.dof.m}${d.dof.d}T${d.eobt}:00Z`);
   return "foreflightmobile://maps/search?q=" + q.map(s => /^[A-Za-z0-9:.\-]+$/.test(s) ? s : encodeURIComponent(s)).join("+");
 }
